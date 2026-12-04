@@ -11,6 +11,7 @@
    COLOUR warm grey studio, graphite ink, one orange accent. TYPE Inter. LAYOUT one column, phone first. */
 :root{color-scheme:light dark;--bg:light-dark(#f3f1ee,#151514);--card:light-dark(#fff,#1f1f1d);--ink:light-dark(#1b1b1a,#efede9);--mute:light-dark(#6d6a65,#a19d96);--line:light-dark(#e2ded8,#33322f);--acc:#e8601c}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
 main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
@@ -37,15 +38,22 @@ input[type=file]{display:none}
 @media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
 ol{padding-left:20px;color:var(--mute);margin:18px 0 0}
 ol li{margin-bottom:4px}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ring rect{fill:#fff6;transition:fill .2s}.ring rect.on{fill:var(--acc)}
+.hint{position:absolute;left:12px;right:12px;bottom:12px;padding:8px 12px;border-radius:12px;background:#000a;color:#fff;font-weight:600;text-align:center;font-size:15px}
 small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 </style>
 </head>
 <body>
 <main>
   <h1>Photo to 3D</h1>
-  <p>Take 1 to 4 photos of an object, like a chair, and get a 3D model you can spin, zoom and place in your room.</p>
+  <p>Point your camera at an object, like a chair, and walk slowly around it. When the ring is full you get a 3D model you can spin, zoom and place in your room.</p>
 
   <div class="stage" id="stage">
+    <video id="vid" playsinline muted hidden></video>
+    <svg class="ring" id="ring" viewBox="0 0 100 100" hidden></svg>
+    <div class="hint" id="hint" hidden></div>
     <div class="empty" id="empty"><div>
       <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 8h28v24H18zM14 32h36v6H14zM18 38v18M46 38v18M22 38v10M42 38v10"/></svg>
       <div>Your 3D model shows up here</div>
@@ -55,13 +63,12 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
   <div class="thumbs" id="thumbs"></div>
 
   <div class="row">
-    <label class="btn" for="cam">Take photo</label>
-    <label class="btn" for="pick">Choose photos</label>
+    <button class="btn go" id="scan">Start camera scan</button>
+    <label class="btn" for="pick">Or choose photos</label>
   </div>
-  <input id="cam" type="file" accept="image/*" capture="environment">
   <input id="pick" type="file" accept="image/*" multiple>
   <div class="row" style="margin-top:10px">
-    <button class="btn go" id="go" disabled>Make 3D model</button>
+    <button class="btn" id="go" hidden>Make 3D model</button>
   </div>
   <div class="row" style="margin-top:10px">
     <a class="btn" id="dl" hidden download="scan.glb">Download .glb</a>
@@ -72,9 +79,9 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
   <div class="bar" id="bar"><i></i></div>
 
   <ol>
-    <li>Put the object somewhere clear, against a plain wall or floor if you can.</li>
-    <li>Get the whole thing in the frame, in good light.</li>
-    <li>For a better back side, add photos from the side and back (max 4).</li>
+    <li>Put the object somewhere clear with space to walk around it, in good light.</li>
+    <li>Keep the whole object in the frame, about 1.5 m (5 ft) away.</li>
+    <li>Walk slowly around it while the ring fills up. Tap Finish early if you can't get all the way round.</li>
   </ol>
   <small>Runs on free public AI GPUs (TRELLIS by Microsoft, with Stable Fast 3D by Stability AI as a backup). Your photos are sent to Hugging Face to process. Free use is limited to a few scans a day per connection. If you hit the limit, switch between Wi-Fi and mobile data or try again tomorrow.</small>
 </main>
@@ -82,16 +89,16 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer.min.js"></script>
 <script>
 {
-const MAX = 4;
+const MAX = 6, SECTORS = 12;
 const TRELLIS = 'https://trellis-community-trellis.hf.space/gradio_api';
 const SF3D = 'https://stabilityai-stable-fast-3d.hf.space';
 const $ = id => document.getElementById(id);
-let photos = [], busy = false, glbUrl = null;
+let photos = [], busy = false, scanning = null;
 
 function status(text, err) { $('status').textContent = text; $('status').className = err ? 'err' : ''; }
 function render() {
   $('thumbs').innerHTML = photos.map((p, i) => `<figure><img src="${p.url}" alt="Photo ${i + 1}"><button aria-label="Remove photo ${i + 1}" data-i="${i}">×</button></figure>`).join('');
-  $('go').disabled = busy || !photos.length;
+  $('go').hidden = busy || !photos.length || scanning;
 }
 $('thumbs').onclick = e => { const i = e.target.dataset.i; if (i == null || busy) return; URL.revokeObjectURL(photos[i].url); photos.splice(i, 1); render(); };
 
@@ -111,7 +118,68 @@ async function add(e) {
   }
   e.target.value = ''; render();
 }
-$('cam').onchange = add; $('pick').onchange = add;
+$('pick').onchange = add;
+
+// Live scan: compass heading tells how far round the object you've walked; keep the sharpest frame per 30° slice.
+$('ring').innerHTML = Array.from({ length: SECTORS }, (_, i) => `<rect x="48" y="3" width="4" height="9" rx="2" transform="rotate(${i * 360 / SECTORS} 50 50)"/>`).join('');
+const small = document.createElement('canvas'); small.width = 96; small.height = 72;
+const sctx = small.getContext('2d', { willReadFrequently: true });
+function sharpness(v) {
+  sctx.drawImage(v, 0, 0, 96, 72);
+  const d = sctx.getImageData(0, 0, 96, 72).data; let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < 71; y++) for (let x = 1; x < 95; x++) {
+    const g = i => d[i * 4 + 1], i = y * 96 + x;
+    const l = 4 * g(i) - g(i - 1) - g(i + 1) - g(i - 96) - g(i + 96); sum += l; sq += l * l; n++;
+  }
+  return sq / n - (sum / n) ** 2; // variance of the Laplacian: higher = sharper
+}
+function grab(v) {
+  const s = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c;
+}
+async function startScan() {
+  if (!navigator.mediaDevices?.getUserMedia) return status('This browser can\'t open the camera. Use "Or choose photos" instead.', true);
+  // iOS asks for motion permission; must happen inside the tap.
+  try { if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission(); } catch {}
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }); }
+  catch { return status('Camera blocked. Allow camera access for this site in your browser settings and try again.', true); }
+  const v = $('vid'); v.srcObject = stream; v.hidden = false; await v.play();
+  photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; render();
+  $('empty').hidden = true; document.querySelector('model-viewer')?.remove();
+  $('ring').hidden = $('hint').hidden = false; $('dl').hidden = $('ar').hidden = true;
+  [...$('ring').children].forEach(r => r.classList.remove('on'));
+  const S = scanning = { stream, best: [], heading: null, start: null, t0: performance.now() };
+  S.onOri = e => { const h = e.webkitCompassHeading ?? (e.alpha != null ? 360 - e.alpha : null); if (h != null) S.heading = h; };
+  addEventListener('deviceorientation', S.onOri);
+  $('scan').textContent = 'Finish scan';
+  status('');
+  S.timer = setInterval(() => {
+    if (!v.videoWidth) return;
+    let sec;
+    if (S.heading != null) { S.start ??= S.heading; sec = Math.floor(((S.heading - S.start + 360) % 360) / (360 / SECTORS)); }
+    else sec = Math.min(SECTORS - 1, Math.floor((performance.now() - S.t0) / 1500)); // no motion sensor: one slice per 1.5 s
+    const score = sharpness(v);
+    if (!S.best[sec] || score > S.best[sec].score) { S.best[sec] = { score, canvas: grab(v) }; $('ring').children[sec].classList.add('on'); }
+    const done = S.best.filter(Boolean).length;
+    $('hint').textContent = done >= SECTORS ? 'Got all sides!' : S.heading != null ? `Walk slowly around it: ${done} of ${SECTORS} sides` : `Walk slowly around it: ${done} of ${SECTORS}`;
+    if (done >= SECTORS) finishScan();
+  }, 250);
+}
+async function finishScan() {
+  const S = scanning; if (!S) return;
+  clearInterval(S.timer); removeEventListener('deviceorientation', S.onOri);
+  S.stream.getTracks().forEach(t => t.stop()); scanning = null;
+  $('vid').hidden = $('ring').hidden = $('hint').hidden = true; $('scan').textContent = 'Scan again';
+  const got = S.best.filter(Boolean);
+  if (!got.length) { $('empty').hidden = false; return status('No frames captured. Try again with the object in view.', true); }
+  const pickN = Math.min(MAX, got.length); // spread the chosen frames evenly around the circle
+  const chosen = Array.from({ length: pickN }, (_, i) => got[Math.floor(i * got.length / pickN)]);
+  for (const f of chosen) { const blob = await new Promise(r => f.canvas.toBlob(r, 'image/jpeg', 0.9)); photos.push({ blob, url: URL.createObjectURL(blob) }); }
+  render(); build();
+}
+$('scan').onclick = () => scanning ? finishScan() : startScan();
 
 // Minimal Gradio queue client: one session per scan so the Space keeps our state between steps.
 function space(base) {
@@ -188,8 +256,8 @@ function show(url) {
 }
 $('ar').onclick = () => document.querySelector('model-viewer')?.activateAR();
 
-$('go').onclick = async () => {
-  busy = true; render(); $('bar').style.display = 'block';
+const build = async () => {
+  busy = true; $('scan').disabled = true; render(); $('bar').style.display = 'block'; $('empty').hidden = true;
   const blobs = photos.map(p => p.blob);
   try {
     let url;
@@ -204,8 +272,9 @@ $('go').onclick = async () => {
     status('Done! Drag to spin, pinch to zoom.');
   } catch (e) {
     status(/quota/i.test(e.message) ? 'You\'ve used up today\'s free AI time on this connection. Switch between Wi-Fi and mobile data, or try again later.' : e.message, true);
-  } finally { busy = false; render(); $('bar').style.display = 'none'; }
+  } finally { busy = false; $('scan').disabled = false; render(); $('bar').style.display = 'none'; }
 };
+$('go').onclick = build;
 render();
 }
 </script>
