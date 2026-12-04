@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Photo to 3D</title>
+<title>Scan to 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -38,20 +38,24 @@ input[type=file]{display:none}
 @media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
 ol{padding-left:20px;color:var(--mute);margin:18px 0 0}
 ol li{margin-bottom:4px}
-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.aim{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #0006;pointer-events:none}
 .ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.ring rect{fill:#fff6;transition:fill .2s}.ring rect.on{fill:var(--acc)}
+.ring rect{fill:#fff;stroke:#0007;stroke-width:.6;opacity:.75;transition:fill .2s}.ring rect.on{fill:var(--acc);opacity:1}
 .hint{position:absolute;left:12px;right:12px;bottom:12px;padding:8px 12px;border-radius:12px;background:#000a;color:#fff;font-weight:600;text-align:center;font-size:15px}
 small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 </style>
 </head>
 <body>
 <main>
-  <h1>Photo to 3D</h1>
-  <p>Point your camera at an object, like a chair, and walk slowly around it. When the ring is full you get a 3D model you can spin, zoom and place in your room.</p>
+  <h1>Scan to 3D</h1>
+  <p>Point your camera at an object, like a chair. It lights up orange. Walk slowly around it and, when the ring is full, it becomes a 3D model you can spin, zoom and place in your room.</p>
 
   <div class="stage" id="stage">
-    <video id="vid" playsinline muted hidden></video>
+    <video id="vid" playsinline muted></video>
+    <canvas id="view" hidden aria-label="Camera view. Tap the object to scan it."></canvas>
+    <div class="aim" id="aim" hidden></div>
     <svg class="ring" id="ring" viewBox="0 0 100 100" hidden></svg>
     <div class="hint" id="hint" hidden></div>
     <div class="empty" id="empty"><div>
@@ -80,10 +84,10 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 
   <ol>
     <li>Put the object somewhere clear with space to walk around it, in good light.</li>
-    <li>Keep the whole object in the frame, about 1.5 m (5 ft) away.</li>
+    <li>Keep the whole object in the frame, about 1.5 m (5 ft) away. If the wrong thing lights up, tap the object you want.</li>
     <li>Walk slowly around it while the ring fills up. Tap Finish early if you can't get all the way round.</li>
   </ol>
-  <small>Runs on free public AI GPUs (TRELLIS by Microsoft, with Stable Fast 3D by Stability AI as a backup). Your photos are sent to Hugging Face to process. Free use is limited to a few scans a day per connection. If you hit the limit, switch between Wi-Fi and mobile data or try again tomorrow.</small>
+  <small>Runs on free public AI GPUs (TRELLIS by Microsoft, with Stable Fast 3D by Stability AI as a backup). The object finder runs on your phone; only the cut-out frames are sent to Hugging Face to build the model. Free use is limited to a few scans a day per connection. If you hit the limit, switch between Wi-Fi and mobile data or try again tomorrow.</small>
 </main>
 
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer.min.js"></script>
@@ -120,24 +124,116 @@ async function add(e) {
 }
 $('pick').onchange = add;
 
-// Live scan: compass heading tells how far round the object you've walked; keep the sharpest frame per 30° slice.
+// Live scan. The camera feed is drawn square onto #view; MediaPipe Magic Touch outlines whatever sits under the
+// aim dot (tap to move it). The compass heading tells how far round the object you've walked, and each 30° slice
+// keeps its sharpest frame, cut out along the highlight.
 $('ring').innerHTML = Array.from({ length: SECTORS }, (_, i) => `<rect x="48" y="3" width="4" height="9" rx="2" transform="rotate(${i * 360 / SECTORS} 50 50)"/>`).join('');
-const small = document.createElement('canvas'); small.width = 96; small.height = 72;
-const sctx = small.getContext('2d', { willReadFrequently: true });
-function sharpness(v) {
-  sctx.drawImage(v, 0, 0, 96, 72);
-  const d = sctx.getImageData(0, 0, 96, 72).data; let sum = 0, sq = 0, n = 0;
-  for (let y = 1; y < 71; y++) for (let x = 1; x < 95; x++) {
-    const g = i => d[i * 4 + 1], i = y * 96 + x;
-    const l = 4 * g(i) - g(i - 1) - g(i + 1) - g(i - 96) - g(i + 96); sum += l; sq += l * l; n++;
+const W = 256;                                   // segmentation working size
+const work = document.createElement('canvas'); work.width = work.height = W;
+const wctx = work.getContext('2d', { willReadFrequently: true });
+const over = document.createElement('canvas');   // orange highlight at mask resolution
+const octx = over.getContext('2d');
+const view = $('view'), vctx = view.getContext('2d');
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
+let segP = null;                                  // shared promise: the model loads once per visit
+function loadSegmenter() {
+  return segP ??= (async () => {
+    const { FilesetResolver, InteractiveSegmenterLegacy: IS } = await import(MP + '/vision_bundle.mjs');
+    const fs = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite', delegate: d }, outputCategoryMask: true, outputConfidenceMasks: false });
+    try { return await IS.createFromOptions(fs, opts('GPU')); } catch { return IS.createFromOptions(fs, opts('CPU')); }
+  })();
+}
+
+function sharpness(ctx, w, h) {
+  const d = ctx.getImageData(0, 0, w, h).data; let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y += 2) for (let x = 1; x < w - 1; x += 2) {
+    const g = i => d[i * 4 + 1], i = y * w + x;
+    const l = 4 * g(i) - g(i - 1) - g(i + 1) - g(i - w) - g(i + w); sum += l; sq += l * l; n++;
   }
   return sq / n - (sum / n) ** 2; // variance of the Laplacian: higher = sharper
 }
-function grab(v) {
-  const s = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
-  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
-  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c;
+// Square centre crop of the video, so the view, the mask and the saved frame all line up.
+function crop(v) { const s = Math.min(v.videoWidth, v.videoHeight); return [(v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s]; }
+
+// Segment the current frame at the aim point. Returns the object mask (1 = object) or null.
+function segment(S) {
+  if (!S.seg) return null;
+  let out = null;
+  try {
+    S.seg.segment(work, { keypoint: S.kp }, r => {
+      const m = r.categoryMask; if (!m) return;
+      const a = m.getAsUint8Array(), w = m.width, h = m.height;
+      const obj = a[Math.min(h - 1, Math.floor(S.kp.y * h)) * w + Math.min(w - 1, Math.floor(S.kp.x * w))];
+      const mask = new Uint8Array(a.length); let n = 0;
+      for (let i = 0; i < a.length; i++) if (a[i] === obj) { mask[i] = 1; n++; }
+      out = { mask, w, h, frac: n / a.length };
+      m.close?.();
+    });
+  } catch (e) { console.warn('segment failed', e); S.seg = null; status('Object highlighting stopped; scanning whole frames instead.'); }
+  return out;
 }
+
+function drawFrame() {
+  const S = scanning; if (!S) return;
+  const v = $('vid');
+  if (v.videoWidth) {
+    const c = crop(v);
+    wctx.drawImage(v, ...c, 0, 0, W, W);
+    const m = segment(S);
+    S.mask = m;
+    vctx.drawImage(v, ...c, 0, 0, view.width, view.height);
+    if (m) {
+      if (over.width !== m.w) { over.width = m.w; over.height = m.h; }
+      const img = octx.createImageData(m.w, m.h);
+      for (let i = 0; i < m.mask.length; i++) if (m.mask[i]) img.data.set([232, 96, 28, 120], i * 4);
+      octx.putImageData(img, 0, 0);
+      vctx.drawImage(over, 0, 0, view.width, view.height);
+    }
+  }
+  S.raf = requestAnimationFrame(drawFrame);
+}
+
+// A highlight counts if it covers a sensible share of the view (not a speck, not the whole room).
+const locked = S => !S.seg ? true : !!S.mask && S.mask.frac > 0.02 && S.mask.frac < 0.8;
+
+function tick(S) {
+  const v = $('vid'); if (!v.videoWidth) return;
+  const ready = S.seg || S.segFailed;
+  const n = S.best.filter(Boolean).length;
+  if (!ready) return $('hint').textContent = 'Loading the object finder…';
+  if (!locked(S)) return $('hint').textContent = 'Aim the dot at the object, or tap it';
+  let sec;
+  if (S.heading != null) { S.start ??= S.heading; sec = Math.floor(((S.heading - S.start + 360) % 360) / (360 / SECTORS)); }
+  else sec = Math.min(SECTORS - 1, Math.floor((performance.now() - (S.t1 ??= performance.now())) / 1500)); // no motion sensor: one slice per 1.5 s
+  const score = sharpness(wctx, W, W);
+  if (!S.best[sec] || score > S.best[sec].score) {
+    const c = crop(v), f = document.createElement('canvas'); f.width = f.height = Math.min(1024, c[2]);
+    f.getContext('2d').drawImage(v, ...c, 0, 0, f.width, f.height);
+    S.best[sec] = { score, frame: f, mask: S.mask };
+    $('ring').children[sec].classList.add('on');
+  }
+  const done = S.best.filter(Boolean).length;
+  $('hint').textContent = done >= SECTORS ? 'Got all sides!' : `Walk slowly around it: ${done} of ${SECTORS} sides`;
+  if (done >= SECTORS) finishScan();
+}
+
+// Cut the object out of a saved frame using its mask (soft edge so thin parts survive).
+function cutout({ frame, mask }) {
+  if (!mask) return frame;
+  const mc = document.createElement('canvas'); mc.width = mask.w; mc.height = mask.h;
+  const mctx = mc.getContext('2d'), img = mctx.createImageData(mask.w, mask.h);
+  for (let i = 0; i < mask.mask.length; i++) if (mask.mask[i]) img.data[i * 4 + 3] = 255;
+  mctx.putImageData(img, 0, 0);
+  const out = document.createElement('canvas'); out.width = out.height = frame.width;
+  const o = out.getContext('2d');
+  o.drawImage(frame, 0, 0);
+  o.globalCompositeOperation = 'destination-in';
+  o.filter = 'blur(2px)';
+  o.drawImage(mc, 0, 0, out.width, out.height);
+  return out;
+}
+
 async function startScan() {
   if (!navigator.mediaDevices?.getUserMedia) return status('This browser can\'t open the camera. Use "Or choose photos" instead.', true);
   // iOS asks for motion permission; must happen inside the tap.
@@ -145,38 +241,40 @@ async function startScan() {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }); }
   catch { return status('Camera blocked. Allow camera access for this site in your browser settings and try again.', true); }
-  const v = $('vid'); v.srcObject = stream; v.hidden = false; await v.play();
+  const v = $('vid'); v.srcObject = stream; await v.play();
+  view.width = view.height = Math.min(1024, Math.round(view.clientWidth * devicePixelRatio) || 720);
   photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; render();
   $('empty').hidden = true; document.querySelector('model-viewer')?.remove();
-  $('ring').hidden = $('hint').hidden = false; $('dl').hidden = $('ar').hidden = true;
+  view.hidden = $('ring').hidden = $('hint').hidden = $('aim').hidden = false; $('dl').hidden = $('ar').hidden = true;
   [...$('ring').children].forEach(r => r.classList.remove('on'));
-  const S = scanning = { stream, best: [], heading: null, start: null, t0: performance.now() };
+  const S = scanning = { stream, best: [], heading: null, start: null, kp: { x: 0.5, y: 0.5 }, seg: null, mask: null };
+  moveAim(S.kp);
   S.onOri = e => { const h = e.webkitCompassHeading ?? (e.alpha != null ? 360 - e.alpha : null); if (h != null) S.heading = h; };
   addEventListener('deviceorientation', S.onOri);
   $('scan').textContent = 'Finish scan';
   status('');
-  S.timer = setInterval(() => {
-    if (!v.videoWidth) return;
-    let sec;
-    if (S.heading != null) { S.start ??= S.heading; sec = Math.floor(((S.heading - S.start + 360) % 360) / (360 / SECTORS)); }
-    else sec = Math.min(SECTORS - 1, Math.floor((performance.now() - S.t0) / 1500)); // no motion sensor: one slice per 1.5 s
-    const score = sharpness(v);
-    if (!S.best[sec] || score > S.best[sec].score) { S.best[sec] = { score, canvas: grab(v) }; $('ring').children[sec].classList.add('on'); }
-    const done = S.best.filter(Boolean).length;
-    $('hint').textContent = done >= SECTORS ? 'Got all sides!' : S.heading != null ? `Walk slowly around it: ${done} of ${SECTORS} sides` : `Walk slowly around it: ${done} of ${SECTORS}`;
-    if (done >= SECTORS) finishScan();
-  }, 250);
+  loadSegmenter().then(seg => { S.seg = seg; }, e => { console.warn('segmenter failed', e); S.segFailed = true; status('Object highlighting isn\'t available on this phone, so whole frames are scanned instead.'); });
+  S.timer = setInterval(() => tick(S), 250);
+  drawFrame();
 }
+function moveAim(kp) { Object.assign($('aim').style, { left: kp.x * 100 + '%', top: kp.y * 100 + '%' }); }
+view.addEventListener('pointerdown', e => {
+  if (!scanning) return;
+  const r = view.getBoundingClientRect();
+  scanning.kp = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  moveAim(scanning.kp);
+});
+
 async function finishScan() {
   const S = scanning; if (!S) return;
-  clearInterval(S.timer); removeEventListener('deviceorientation', S.onOri);
+  clearInterval(S.timer); cancelAnimationFrame(S.raf); removeEventListener('deviceorientation', S.onOri);
   S.stream.getTracks().forEach(t => t.stop()); scanning = null;
-  $('vid').hidden = $('ring').hidden = $('hint').hidden = true; $('scan').textContent = 'Scan again';
+  view.hidden = $('ring').hidden = $('hint').hidden = $('aim').hidden = true; $('scan').textContent = 'Scan again';
   const got = S.best.filter(Boolean);
-  if (!got.length) { $('empty').hidden = false; return status('No frames captured. Try again with the object in view.', true); }
+  if (!got.length) { $('empty').hidden = false; return status('Nothing was captured. Aim the dot at the object until it lights up orange, then walk around it.', true); }
   const pickN = Math.min(MAX, got.length); // spread the chosen frames evenly around the circle
   const chosen = Array.from({ length: pickN }, (_, i) => got[Math.floor(i * got.length / pickN)]);
-  for (const f of chosen) { const blob = await new Promise(r => f.canvas.toBlob(r, 'image/jpeg', 0.9)); photos.push({ blob, url: URL.createObjectURL(blob) }); }
+  for (const f of chosen) { const blob = await new Promise(r => cutout(f).toBlob(r, 'image/png')); photos.push({ blob, url: URL.createObjectURL(blob) }); }
   render(); build();
 }
 $('scan').onclick = () => scanning ? finishScan() : startScan();
@@ -186,7 +284,7 @@ function space(base) {
   const sid = Math.random().toString(36).slice(2, 13);
   return {
     async upload(blob) {
-      const f = new FormData(); f.append('files', blob, 'photo.jpg');
+      const f = new FormData(); f.append('files', blob, blob.type === 'image/png' ? 'photo.png' : 'photo.jpg');
       const r = await fetch(base + '/upload', { method: 'POST', body: f });
       if (!r.ok) throw Error(`Upload failed (${r.status})`);
       return { path: (await r.json())[0], meta: { _type: 'gradio.FileData' } };
