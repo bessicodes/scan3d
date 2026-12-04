@@ -43,6 +43,11 @@ video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 .aim{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #0006;pointer-events:none}
 .ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ring rect{fill:#fff;stroke:#0007;stroke-width:.6;opacity:.75;transition:fill .2s}.ring rect.on{fill:var(--acc);opacity:1}
+.prev{position:absolute;top:10px;left:10px;width:34%;margin:0;border-radius:14px;overflow:hidden;background:#1b1b1acc;border:2px solid #fff;pointer-events:none}
+.prev canvas{display:block;width:100%;aspect-ratio:1}
+.prev figcaption{font-size:12px;font-weight:600;color:#fff;text-align:center;padding:3px 4px 5px}
+.prev.big{inset:8% 18% auto;width:auto;border:0;background:transparent}
+.prev.big figcaption{color:var(--mute);font-size:14px}
 .hint{position:absolute;left:12px;right:12px;bottom:12px;padding:8px 12px;border-radius:12px;background:#000a;color:#fff;font-weight:600;text-align:center;font-size:15px}
 small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 </style>
@@ -56,6 +61,7 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
     <video id="vid" playsinline muted></video>
     <canvas id="view" hidden aria-label="Camera view. Tap the object to scan it."></canvas>
     <div class="aim" id="aim" hidden></div>
+    <figure class="prev" id="prev" hidden><canvas id="pv" width="320" height="320"></canvas><figcaption id="pvcap">What will be built</figcaption></figure>
     <svg class="ring" id="ring" viewBox="0 0 100 100" hidden></svg>
     <div class="hint" id="hint" hidden></div>
     <div class="empty" id="empty"><div>
@@ -77,6 +83,7 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
   <div class="row" style="margin-top:10px">
     <a class="btn" id="dl" hidden download="scan.glb">Download .glb</a>
     <button class="btn" id="ar" hidden>View in your room</button>
+    <button class="btn" id="clay" hidden aria-pressed="false">Shape only</button>
   </div>
 
   <div id="status" role="status" aria-live="polite"></div>
@@ -164,9 +171,14 @@ function segment(S) {
     S.seg.segment(work, { keypoint: S.kp }, r => {
       const m = r.categoryMask; if (!m) return;
       const a = m.getAsUint8Array(), w = m.width, h = m.height;
-      const obj = a[Math.min(h - 1, Math.floor(S.kp.y * h)) * w + Math.min(w - 1, Math.floor(S.kp.x * w))];
-      const mask = new Uint8Array(a.length); let n = 0;
-      for (let i = 0; i < a.length; i++) if (a[i] === obj) { mask[i] = 1; n++; }
+      const start = Math.min(h - 1, Math.floor(S.kp.y * h)) * w + Math.min(w - 1, Math.floor(S.kp.x * w)), obj = a[start];
+      // Keep only the piece connected to the aim point, so stray specks never reach the 3D model.
+      const mask = new Uint8Array(a.length), stack = [start]; mask[start] = 1; let n = 0;
+      while (stack.length) {
+        const i = stack.pop(), x = i % w; n++;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+          if (j >= 0 && j < a.length && !mask[j] && a[j] === obj) { mask[j] = 1; stack.push(j); }
+      }
       out = { mask, w, h, frac: n / a.length };
       m.close?.();
     });
@@ -210,7 +222,7 @@ function tick(S) {
   if (!S.best[sec] || score > S.best[sec].score) {
     const c = crop(v), f = document.createElement('canvas'); f.width = f.height = Math.min(1024, c[2]);
     f.getContext('2d').drawImage(v, ...c, 0, 0, f.width, f.height);
-    S.best[sec] = { score, frame: f, mask: S.mask };
+    S.best[sec] = { score, ...cutout({ frame: f, mask: S.mask }) };
     $('ring').children[sec].classList.add('on');
   }
   const done = S.best.filter(Boolean).length;
@@ -220,7 +232,12 @@ function tick(S) {
 
 // Cut the object out of a saved frame using its mask (soft edge so thin parts survive).
 function cutout({ frame, mask }) {
-  if (!mask) return frame;
+  if (!mask) return { cut: frame, box: [0, 0, 1, 1] };
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+  for (let i = 0; i < mask.mask.length; i++) if (mask.mask[i]) {
+    const x = (i % mask.w) / mask.w, y = Math.floor(i / mask.w) / mask.h;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
   const mc = document.createElement('canvas'); mc.width = mask.w; mc.height = mask.h;
   const mctx = mc.getContext('2d'), img = mctx.createImageData(mask.w, mask.h);
   for (let i = 0; i < mask.mask.length; i++) if (mask.mask[i]) img.data[i * 4 + 3] = 255;
@@ -231,8 +248,24 @@ function cutout({ frame, mask }) {
   o.globalCompositeOperation = 'destination-in';
   o.filter = 'blur(2px)';
   o.drawImage(mc, 0, 0, out.width, out.height);
-  return out;
+  return { cut: out, box: [x0, y0, x1 + 1 / mask.w, y1 + 1 / mask.h] };
 }
+
+// Preview: flips through the captured cut-outs in walking order, like a turntable of what will be built.
+const pctx = $('pv').getContext('2d');
+let prevTimer = null, prevI = 0;
+function startPreview(getCuts, big) {
+  clearInterval(prevTimer); $('prev').hidden = false; $('prev').classList.toggle('big', !!big);
+  $('pvcap').textContent = big ? 'Building this in 3D…' : 'What will be built';
+  prevTimer = setInterval(() => {
+    const cuts = getCuts(); pctx.clearRect(0, 0, 320, 320);
+    if (!cuts.length) return;
+    const { cut, box } = cuts[prevI++ % cuts.length], W0 = cut.width;
+    const bw = (box[2] - box[0]) * W0, bh = (box[3] - box[1]) * W0, k = 290 / Math.max(bw, bh);
+    pctx.drawImage(cut, box[0] * W0, box[1] * W0, bw, bh, 160 - bw * k / 2, 160 - bh * k / 2, bw * k, bh * k);
+  }, 220);
+}
+function stopPreview() { clearInterval(prevTimer); $('prev').hidden = true; }
 
 async function startScan() {
   if (!navigator.mediaDevices?.getUserMedia) return status('This browser can\'t open the camera. Use "Or choose photos" instead.', true);
@@ -244,7 +277,7 @@ async function startScan() {
   const v = $('vid'); v.srcObject = stream; await v.play();
   view.width = view.height = Math.min(1024, Math.round(view.clientWidth * devicePixelRatio) || 720);
   photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; render();
-  $('empty').hidden = true; document.querySelector('model-viewer')?.remove();
+  $('empty').hidden = true; document.querySelector('model-viewer')?.remove(); $('clay').hidden = true;
   view.hidden = $('ring').hidden = $('hint').hidden = $('aim').hidden = false; $('dl').hidden = $('ar').hidden = true;
   [...$('ring').children].forEach(r => r.classList.remove('on'));
   const S = scanning = { stream, best: [], heading: null, start: null, kp: { x: 0.5, y: 0.5 }, seg: null, mask: null };
@@ -255,6 +288,7 @@ async function startScan() {
   status('');
   loadSegmenter().then(seg => { S.seg = seg; }, e => { console.warn('segmenter failed', e); S.segFailed = true; status('Object highlighting isn\'t available on this phone, so whole frames are scanned instead.'); });
   S.timer = setInterval(() => tick(S), 250);
+  startPreview(() => S.best.filter(Boolean));
   drawFrame();
 }
 function moveAim(kp) { Object.assign($('aim').style, { left: kp.x * 100 + '%', top: kp.y * 100 + '%' }); }
@@ -274,7 +308,8 @@ async function finishScan() {
   if (!got.length) { $('empty').hidden = false; return status('Nothing was captured. Aim the dot at the object until it lights up orange, then walk around it.', true); }
   const pickN = Math.min(MAX, got.length); // spread the chosen frames evenly around the circle
   const chosen = Array.from({ length: pickN }, (_, i) => got[Math.floor(i * got.length / pickN)]);
-  for (const f of chosen) { const blob = await new Promise(r => cutout(f).toBlob(r, 'image/png')); photos.push({ blob, url: URL.createObjectURL(blob) }); }
+  startPreview(() => chosen, true);
+  for (const f of chosen) { const blob = await new Promise(r => f.cut.toBlob(r, 'image/png')); photos.push({ blob, url: URL.createObjectURL(blob) }); }
   render(); build();
 }
 $('scan').onclick = () => scanning ? finishScan() : startScan();
@@ -323,7 +358,10 @@ async function trellis(blobs) {
   if (files.length === 1) [img] = await g.call(8, [files[0]]);           // preprocess_image
   else { await g.call(7, []); [multi] = await g.call(9, [files.map(f => ({ image: f, caption: null }))]); } // multi-image tab, preprocess_images
   status('Building the 3D model (about a minute)…');
-  const out = await g.call(11, [img, multi, null, 0, 7.5, 12, 3, 12, 'stochastic', 0.95, 1024]); // generate_and_extract_glb
+  const gen = (steps, simplify, tex) => g.call(11, [img, multi, null, 0, 7.5, steps, 3, steps, 'stochastic', simplify, tex]); // generate_and_extract_glb
+  let out;
+  try { out = await gen(20, 0.9, 2048); }
+  catch (e) { if (/quota/i.test(e.message)) throw e; status('Retrying at standard detail…'); out = await gen(12, 0.95, 1024); }
   return fileUrl(out[2]) || fileUrl(out[3]);
 }
 
@@ -332,7 +370,7 @@ async function sf3d(blob) {
   status('Uploading photo…');
   const img = await g.upload(blob);
   let [btn] = await g.call(4, [img, 0.85]);              // requires_bg_remove
-  const run = label => g.call(5, [label, img, null, 0.85, 'None', -1, 1024]);
+  const run = label => g.call(5, [label, img, null, 0.85, 'None', -1, 2048]);
   if (btn.value !== 'Run') { status('Cutting out the object…'); await run(btn.value); }
   status('Building the 3D model…');
   return fileUrl((await run('Run'))[4]);
@@ -343,16 +381,28 @@ function show(url) {
   let mv = document.querySelector('model-viewer');
   if (!mv) {
     mv = document.createElement('model-viewer');
-    Object.assign(mv, { cameraControls: true, autoRotate: true, shadowIntensity: 1, exposure: 1.1, alt: 'Your 3D scan' });
+    Object.assign(mv, { cameraControls: true, autoRotate: true, shadowIntensity: 1, shadowSoftness: 0.5, exposure: 1, environmentImage: 'neutral', toneMapping: 'neutral', alt: 'Your 3D scan' });
     mv.setAttribute('ar', ''); mv.setAttribute('ar-modes', 'webxr scene-viewer quick-look'); mv.setAttribute('touch-action', 'pan-y');
     mv.addEventListener('error', () => status('The model could not be displayed. Try the download button.', true));
     $('stage').append(mv);
   }
-  mv.src = url;
+  stopPreview(); mv.src = url; setClay(false);
   $('dl').href = url; $('dl').hidden = false;
-  mv.addEventListener('load', () => { $('ar').hidden = !mv.canActivateAR; }, { once: true });
+  mv.addEventListener('load', () => { $('ar').hidden = !mv.canActivateAR; $('clay').hidden = false; }, { once: true });
 }
 $('ar').onclick = () => document.querySelector('model-viewer')?.activateAR();
+// Shape only: swap the colour texture for plain matte clay so every edge and dent shows.
+function setClay(on) {
+  const mv = document.querySelector('model-viewer');
+  $('clay').setAttribute('aria-pressed', on); $('clay').textContent = on ? 'Show colour' : 'Shape only';
+  for (const m of mv?.model?.materials ?? []) {
+    const p = m.pbrMetallicRoughness, t = p.baseColorTexture;
+    m.saved ??= { tex: t.texture, col: [...p.baseColorFactor], rough: p.roughnessFactor, metal: p.metallicFactor };
+    if (on) { t.setTexture(null); p.setBaseColorFactor([0.18, 0.18, 0.18, 1]); p.setRoughnessFactor(0.6); p.setMetallicFactor(0); }
+    else { t.setTexture(m.saved.tex); p.setBaseColorFactor(m.saved.col); p.setRoughnessFactor(m.saved.rough); p.setMetallicFactor(m.saved.metal); }
+  }
+}
+$('clay').onclick = () => setClay($('clay').getAttribute('aria-pressed') !== 'true');
 
 const build = async () => {
   busy = true; $('scan').disabled = true; render(); $('bar').style.display = 'block'; $('empty').hidden = true;
@@ -370,7 +420,7 @@ const build = async () => {
     status('Done! Drag to spin, pinch to zoom.');
   } catch (e) {
     status(/quota/i.test(e.message) ? 'You\'ve used up today\'s free AI time on this connection. Switch between Wi-Fi and mobile data, or try again later.' : e.message, true);
-  } finally { busy = false; $('scan').disabled = false; render(); $('bar').style.display = 'none'; }
+  } finally { busy = false; $('scan').disabled = false; render(); $('bar').style.display = 'none'; if (!document.querySelector('model-viewer')) { stopPreview(); $('empty').hidden = false; } }
 };
 $('go').onclick = build;
 render();
