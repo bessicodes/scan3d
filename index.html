@@ -45,19 +45,25 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 
 /* Full-screen scanner */
 .scanner{position:fixed;inset:0;z-index:10;background:#000;color:#fff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-.scanner video,.scanner #ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#ov{cursor:crosshair}
-.aim{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #0005;pointer-events:none;transition:left .12s linear,top .12s linear}
-.aim.ping{animation:ping .5s ease-out}
-@keyframes ping{from{transform:scale(2.2);opacity:.3}to{transform:scale(1);opacity:1}}
-.top{position:absolute;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 14px 24px;display:flex;align-items:center;gap:12px;background:linear-gradient(#000b,#0000)}
+.scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shade{position:absolute;inset:0;pointer-events:none}
+.ret{position:absolute;left:50%;top:47%;width:min(84vw,58vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 100vmax #0006;cursor:crosshair}
+.ret canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:22px;opacity:0;transition:opacity .25s}
+.ret canvas.on{opacity:1}
+.ret i{position:absolute;width:34px;height:34px;border:4px solid #fff;transition:border-color .2s}
+.ret i:nth-child(2){left:-2px;top:-2px;border-width:4px 0 0 4px;border-radius:22px 0 0 0}
+.ret i:nth-child(3){right:-2px;top:-2px;border-width:4px 4px 0 0;border-radius:0 22px 0 0}
+.ret i:nth-child(4){left:-2px;bottom:-2px;border-width:0 0 4px 4px;border-radius:0 0 0 22px}
+.ret i:nth-child(5){right:-2px;bottom:-2px;border-width:0 4px 4px 0;border-radius:0 0 22px 0}
+.ret.found i{border-color:var(--acc)}
+.top{position:absolute;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 14px 24px;display:flex;align-items:center;gap:12px}
 .prog{flex:none;width:56px;height:56px}
 .prog circle{fill:none;stroke-width:5}
-.prog .trk{stroke:#fff3}.prog .val{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .3s;transform:rotate(-90deg);transform-origin:50% 50%}
-.prog text{fill:#fff;font:700 15px Inter,sans-serif;text-anchor:middle;dominant-baseline:central}
+.prog .trk{stroke:#fff3}.prog .val{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .2s;transform:rotate(-90deg);transform-origin:50% 50%}
+.prog text{fill:#fff;font:700 14px Inter,sans-serif;text-anchor:middle;dominant-baseline:central}
 #hint{flex:1;font-weight:600;font-size:16px;line-height:1.3;text-shadow:0 1px 3px #000a}
 .x{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:22px;cursor:pointer}
-.bottom{position:absolute;left:0;right:0;bottom:0;padding:24px 14px max(16px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}
+.bottom{position:absolute;left:0;right:0;bottom:0;padding:16px 14px max(16px,env(safe-area-inset-bottom))}
 .strip{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-bottom:12px}
 .strip div{aspect-ratio:1;border-radius:8px;background:#fff1;border:1px solid #fff2;overflow:hidden}
 .strip div.on{background:#fffe;border-color:var(--acc)}
@@ -66,13 +72,13 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 @keyframes pop{from{transform:scale(1.5)}to{transform:scale(1)}}
 #finish{width:100%;min-height:56px;border-radius:16px;border:0;background:var(--acc);color:#fff;font:700 17px Inter,sans-serif;cursor:pointer}
 #finish:disabled{background:#fff3;color:#fffa}
-@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}.aim,.strip div.new,.aim.ping{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}.strip div.new{animation:none}}
 </style>
 </head>
 <body>
 <main>
   <h1>Scan to 3D</h1>
-  <p>Point your camera at an object, like a chair. It gets outlined. Walk slowly around it and it becomes a 3D model you can spin, zoom and place in your room.</p>
+  <p>Point your camera at an object, like a chair or a bottle, and move slowly around it. It becomes a 3D model you can spin, zoom and place in your room.</p>
 
   <div class="stage" id="stage">
     <div class="empty" id="empty"><div>
@@ -103,18 +109,17 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 
   <ol>
     <li>Put the object somewhere with space to walk all the way round it, in good even light.</li>
-    <li>Tap the object on screen. A white outline locks on and follows it.</li>
-    <li>Walk a slow full circle at chest height, keeping the whole object in view. Each 30° you walk fills a square at the bottom.</li>
+    <li>Fit the whole object inside the square. The corners turn orange when it's spotted.</li>
+    <li>Move slowly all the way round it, including over the top. Walk around big things; small things you can also turn in your hand. Each bit of movement fills a square at the bottom.</li>
   </ol>
   <small>The object finder runs on your phone; only the cut-out views are sent to free public AI GPUs on Hugging Face (TRELLIS by Microsoft, with Stable Fast 3D by Stability AI as a backup) to build the model. Free use is limited to a few scans a day per connection. If you hit the limit, switch between Wi-Fi and mobile data or try again tomorrow.</small>
 </main>
 
 <div class="scanner" id="scanner" hidden>
   <video id="vid" playsinline muted autoplay></video>
-  <canvas id="ov" aria-label="Camera view. Tap the object to scan."></canvas>
-  <div class="aim" id="aim"></div>
+  <div class="ret" id="ret" aria-label="Scan frame. Tap the object to point it out."><canvas id="ov"></canvas><i></i><i></i><i></i><i></i></div>
   <div class="top">
-    <svg class="prog" viewBox="0 0 56 56" aria-hidden="true"><circle class="trk" cx="28" cy="28" r="23"/><circle class="val" id="pval" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"/><text x="28" y="28" id="pnum">0</text></svg>
+    <svg class="prog" viewBox="0 0 56 56" aria-hidden="true"><circle class="trk" cx="28" cy="28" r="23"/><circle class="val" id="pval" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"/><text x="28" y="28" id="pnum">0%</text></svg>
     <div id="hint" role="status" aria-live="polite">Starting camera…</div>
     <button class="x" id="cancel" aria-label="Cancel scan">×</button>
   </div>
@@ -128,7 +133,7 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
 <script>
 {
 const MAX = 6;                 // views sent to the 3D AI
-const TARGET = 12;             // 30° slices of the walk round
+const TARGET = 12;             // 30° slices of movement round the object
 const SEG = 256;               // segmentation working size (long side)
 const TRELLIS = 'https://trellis-community-trellis.hf.space/gradio_api';
 const SF3D = 'https://stabilityai-stable-fast-3d.hf.space';
@@ -174,88 +179,49 @@ function loadSegmenter() {
 addEventListener('load', () => { if (!navigator.connection?.saveData) setTimeout(() => loadSegmenter().catch(() => {}), 800); });
 
 // ---------- Scanner ----------
-// Each frame: crop the video to what's on screen, segment the object's parts at their tracking points, merge them,
-// smooth over time and draw the outline. The gyroscope measures how far round the object you've walked; each 30°
-// slice keeps its sharpest view, cropped around the outline.
-const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
-const ov = $('ov'), octx = ov.getContext('2d');
+// You fit the object in the square frame; whatever is in the frame is what gets built (the AI cuts the object out).
+// Progress counts any movement: the gyroscope's rotation in every direction (walking round, tilting over the top)
+// or, when the phone is still, how much the view inside the frame changes (turning the object in your hand).
+// Every 30° of movement is one slice; each slice keeps its sharpest frame. A soft highlight shows the object the
+// finder sees, only while you hold steady so it never trails behind the picture.
+const work = document.createElement('canvas'); work.width = work.height = SEG;
+const wctx = work.getContext('2d', { willReadFrequently: true });
+const N = 16, tiny = document.createElement('canvas'); tiny.width = tiny.height = N;
+const tctx = tiny.getContext('2d', { willReadFrequently: true });
+const ov = $('ov'), octx = ov.getContext('2d'); ov.width = ov.height = SEG;
 $('strip').innerHTML = '<div></div>'.repeat(TARGET);
-const RING = 2 * Math.PI * 23;
+const RING = 2 * Math.PI * 23, STEP = 360 / TARGET;
+const TURN = 0.3; // thumbnail change that counts as one slice when the phone itself is still
 
-function cover(v) { // the part of the video that object-fit:cover shows on screen
-  const ar = innerWidth / innerHeight, vw = v.videoWidth, vh = v.videoHeight;
-  let cw = vw, ch = vw / ar; if (ch > vh) { ch = vh; cw = vh * ar; }
-  return [(vw - cw) / 2, (vh - ch) / 2, cw, ch];
+// The frame's square in video pixels (the video is shown with object-fit: cover).
+function frameRect(v) {
+  const r = $('ret').getBoundingClientRect(), sw = innerWidth, sh = innerHeight;
+  const k = Math.max(sw / v.videoWidth, sh / v.videoHeight), ox = (sw - v.videoWidth * k) / 2, oy = (sh - v.videoHeight * k) / 2;
+  return [(r.left - ox) / k, (r.top - oy) / k, r.width / k, r.height / k];
 }
 
-// Segment the object under one point; keep only the piece connected to that point.
+// Segment the object under one point of the frame; keep only the piece connected to that point.
 function segAt(kp) {
   let res = null;
   S.seg.segment(work, { keypoint: kp }, r => {
     const cm = r.categoryMask; if (!cm) return;
     const a = cm.getAsUint8Array(), w = cm.width, h = cm.height;
     const start = Math.min(h - 1, Math.floor(kp.y * h)) * w + Math.min(w - 1, Math.floor(kp.x * w)), obj = a[start];
-    const m = new Uint8Array(a.length), stack = [start]; m[start] = 1;
-    let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    const m = new Uint8Array(a.length), stack = [start]; m[start] = 1; let n = 0;
     while (stack.length) {
-      const i = stack.pop(), x = i % w, y = (i - x) / w; n++; sx += x; sy += y;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      const i = stack.pop(), x = i % w; n++;
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
         if (j >= 0 && j < a.length && !m[j] && a[j] === obj) { m[j] = 1; stack.push(j); }
     }
-    res = { m, w, h, area: n / a.length, cx: sx / n, cy: sy / n, box: [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h] };
+    res = { m, w, h, area: n / a.length };
     cm.close?.();
   });
   return res;
 }
-// Area, centre and box of a 0/1 mask.
-function stats(m, w, h) {
-  let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
-  for (let i = 0; i < m.length; i++) if (m[i]) { const x = i % w, y = (i - x) / w; n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  return n ? { m, w, h, area: n / m.length, cx: sx / n, cy: sy / n, box: [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h] } : null;
-}
-
-// Move a part's point to its own pixel nearest the part's centre, so it follows the object as you walk.
-function track(p, g) {
-  let best = 1e9, bx = g.cx, by = g.cy;
-  for (let y = 0; y < g.h; y += 2) for (let x = 0; x < g.w; x += 2) if (g.m[y * g.w + x]) {
-    const d = (x - g.cx) ** 2 + (y - g.cy) ** 2; if (d < best) { best = d; bx = x; by = y; }
-  }
-  p.kp = { x: (bx + 0.5) / g.w, y: (by + 0.5) / g.h };
-}
-
-// Magic Touch outlines one part (a chair's seat). Probe just outside the outline: a neighbouring piece that touches
-// it, isn't huge and doesn't run off two edges of the screen (floor, wall) is more of the same object, so add it.
-function probe(U) {
-  const { m, w, h, cx, cy } = U, edges = [];
-  for (let i = w; i < m.length - w; i++) if (m[i] && (!m[i - 1] || !m[i + 1] || !m[i - w] || !m[i + w])) edges.push(i);
-  if (!edges.length) return;
-  const i = edges[Math.floor(Math.random() * edges.length)], x = i % w, y = (i - x) / w;
-  const L = Math.hypot(x - cx, y - cy) || 1, px = Math.round(x + (x - cx) / L * 4), py = Math.round(y + (y - cy) / L * 4);
-  if (px < 0 || py < 0 || px >= w || py >= h || m[py * w + px]) return;
-  const kp = { x: (px + 0.5) / w, y: (py + 0.5) / h }, g = segAt(kp);
-  if (!g || g.w !== w || g.area < 0.002 || g.area > 0.35) return;
-  const [bx0, by0, bx1, by1] = g.box;
-  if ((bx0 <= 0.01) + (by0 <= 0.01) + (bx1 >= 0.99) + (by1 >= 0.99) >= 2) return;
-  let overlap = 0, touch = 0;
-  for (let k = 0; k < g.m.length; k++) if (g.m[k]) {
-    if (m[k]) overlap++;
-    else { const kx = k % w; if ((kx > 0 && m[k - 1]) || (kx < w - 1 && m[k + 1]) || m[k - w] || m[k + w]) touch++; }
-  }
-  if (overlap > g.area * g.m.length * 0.5 || touch < 3) return;
-  S.parts.push({ kp, lost: 0 }); S.area = 0; S.lastPart = performance.now();
-}
-
-function drawOverlay() {
-  const c = S.conf; if (!c) { octx.clearRect(0, 0, ov.width, ov.height); return; }
-  const w = S.cw, h = S.ch;
-  if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
-  const img = octx.createImageData(w, h), d = img.data;
-  for (let i = 0; i < c.length; i++) {
-    if (c[i] < 0.5) continue;
-    const x = i % w, edge = x === 0 || x === w - 1 || c[i - 1] < 0.5 || c[i + 1] < 0.5 || (c[i - w] ?? 0) < 0.5 || (c[i + w] ?? 0) < 0.5;
-    if (edge) d.set([255, 255, 255, 255], i * 4); else d.set([232, 96, 28, 60], i * 4);
-  }
+function drawHighlight(g) {
+  const img = octx.createImageData(g.w, g.h), d = img.data;
+  if (ov.width !== g.w) { ov.width = g.w; ov.height = g.h; }
+  for (let i = 0; i < g.m.length; i++) if (g.m[i]) d.set([232, 96, 28, 110], i * 4);
   octx.putImageData(img, 0, 0);
 }
 
@@ -267,138 +233,106 @@ function sharpness(d, w, h) {
   }
   return sq / n - (sum / n) ** 2; // variance of the Laplacian: higher = sharper
 }
+// 16x16 brightness-normalised thumbnail of the frame.
+function thumb() {
+  tctx.drawImage(work, 0, 0, N, N);
+  const d = tctx.getImageData(0, 0, N, N).data, g = new Float32Array(N * N);
+  let s = 0, q = 0;
+  for (let i = 0; i < g.length; i++) { g[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11; s += g[i]; q += g[i] ** 2; }
+  const mean = s / g.length, sd = Math.sqrt(Math.max(1, q / g.length - mean * mean));
+  for (let i = 0; i < g.length; i++) g[i] = (g[i] - mean) / sd;
+  return g;
+}
+// Difference between two thumbnails, allowing the object to sit up to 2 px (12%) off: drifting in the frame isn't turning.
+function tdist(a, b) {
+  let best = Infinity;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    let s = 0, c = 0;
+    for (let y = Math.max(0, -dy); y < Math.min(N, N - dy); y++) for (let x = Math.max(0, -dx); x < Math.min(N, N - dx); x++) { s += Math.abs(a[y * N + x] - b[(y + dy) * N + x + dx]); c++; }
+    best = Math.min(best, s / c);
+  }
+  return best;
+}
 
-// Full-resolution view of the object: a square crop around its outline with extra room below for legs. The 3D AI's
-// own background remover does the final cut, which is finer than ours and leaves shadows out.
-function grabView(v, crop, g) {
-  let [x0, y0, x1, y1] = g ? g.box : [0.1, 0.1, 0.9, 0.9];
-  const bw = x1 - x0, bh = y1 - y0;
-  x0 -= bw * 0.2; x1 += bw * 0.2; y0 -= bh * 0.15; y1 += bh * 0.45;
-  const fx0 = crop[0] + x0 * crop[2], fy0 = crop[1] + y0 * crop[3], fw = (x1 - x0) * crop[2], fh = (y1 - y0) * crop[3];
-  const side = Math.min(Math.max(fw, fh), v.videoWidth, v.videoHeight);
-  const sx = Math.max(0, Math.min(v.videoWidth - side, fx0 + fw / 2 - side / 2)), sy = Math.max(0, Math.min(v.videoHeight - side, fy0 + fh / 2 - side / 2));
-  const f = document.createElement('canvas'); f.width = f.height = Math.round(Math.min(1024, side));
-  f.getContext('2d').drawImage(v, sx, sy, side, side, 0, 0, f.width, f.height);
-  return { cut: f, box: [0, 0, 1, 1] };
-}
-function drawFit(ctx, size, { cut, box }) {
-  const bw = (box[2] - box[0]) * cut.width, bh = (box[3] - box[1]) * cut.height, k = size / Math.max(bw, bh);
-  ctx.clearRect(0, 0, size, size);
-  ctx.drawImage(cut, box[0] * cut.width, box[1] * cut.height, bw, bh, (size - bw * k) / 2, (size - bh * k) / 2, bw * k, bh * k);
-}
+function drawFit(ctx, size, { cut }) { ctx.drawImage(cut, 0, 0, size, size); }
 function stripSet(i, view, fresh) {
   const cell = $('strip').children[i]; cell.className = fresh ? 'on new' : 'on';
   const c = document.createElement('canvas'); c.width = c.height = 96; drawFit(c.getContext('2d'), 96, view);
   cell.replaceChildren(c); if (fresh) setTimeout(() => cell.classList.remove('new'), 400);
 }
 
-// Which 30° slice of the walk are we in? With a gyroscope: the turn so far around the vertical axis. Without one:
-// one slice per 1.5 s of steady aiming.
-function slice() {
-  if (S.gyro) return Math.floor((((S.yaw % 360) + 360) % 360) / (360 / TARGET));
-  return Math.min(TARGET - 1, Math.floor(S.aimTime / 1500));
-}
+function sample() {
+  const v = $('vid'), now = performance.now();
+  if (!S || !v.videoWidth) return;
+  const dt = Math.min(0.5, (now - (S.lastT || now)) / 1000); S.lastT = now;
+  const fr = frameRect(v);
+  wctx.drawImage(v, ...fr, 0, 0, SEG, SEG);
 
-// Before the first view: hold still while the outline grows to the whole object (parts found in the last 1.5 s, max 6 s).
-const exploring = now => S.seg && (!S.cur || (!S.views.length && ((now - S.lastPart < 1500 && now - S.lockedAt < 6000) || now - S.lockedAt < 1200)));
-function capture(v, crop, now, dt) {
-  if (S.seg && !S.cur) return;
-  if (exploring(now)) return;
-  S.aimTime += dt;
-  if (S.gyro && S.rate > 45) return; // turning too fast: frames would be blurry
-  const sec = slice(), d = wctx.getImageData(0, 0, work.width, work.height).data, sharp = sharpness(d, work.width, work.height);
-  const old = S.views[sec];
-  if (old && sharp <= old.sharp * 1.15) return;
-  S.views[sec] = { sharp, sec, ...grabView(v, crop, S.cur) };
-  stripSet(sec, S.views[sec], !old);
-  if (!old) { S.lastNew = now; navigator.vibrate?.(12); }
+  // Is there an object in the frame? (Without the finder, assume yes.)
+  let found = !S.seg;
+  if (S.seg) {
+    try {
+      const g = segAt(S.kp);
+      found = !!g && g.area > 0.03 && g.area < 0.9;
+      if (found) drawHighlight(g);
+    } catch (e) { console.warn('object finder stopped', e); S.seg = null; found = true; }
+  }
+  S.found = S.found * 0.6 + (found ? 0.4 : 0); // smoothed, so one bad frame doesn't flicker the corners
+  $('ret').classList.toggle('found', S.found > 0.5);
+
+  // Progress from movement. Phone moving: the gyroscope measures it (rotation in any direction, ignoring hand shake
+  // under 10°/s). Phone still: the object itself is being turned, so count a slice each time the view inside the frame
+  // has changed enough since the last slice.
+  const g = thumb(), shake = S.prevG ? tdist(g, S.prevG) : 0; S.prevG = g;
+  let moved = 0;
+  if (S.gyro && S.rate > 15) { moved = Math.min(8, Math.max(0, S.rate - 10) * dt); S.anchor = g; } // one jolt can't skip ahead
+  else if (!S.anchor) S.anchor = g;
+  else if (tdist(g, S.anchor) > TURN) { moved = STEP; S.anchor = g; }
+  const steady = (S.gyro ? S.rate < 25 : true) && shake < 0.25;
+  ov.classList.toggle('on', found && steady && !!S.seg);
+  if (S.found > 0.5 && S.deg < 360) S.deg = Math.min(360, S.deg + moved);
+  S.fast = S.gyro ? S.rate > 70 : shake > 0.5;
+
+  // Keep the sharpest frame of each slice (skip frames taken mid-jolt).
+  if (S.found > 0.5 && !S.fast) {
+    const sec = Math.min(TARGET - 1, Math.floor(S.deg / STEP));
+    const sharp = sharpness(wctx.getImageData(0, 0, SEG, SEG).data, SEG, SEG), old = S.views[sec];
+    if (!old || sharp > old.sharp * 1.15) {
+      const side = Math.min(1024, Math.round(fr[2])), f = document.createElement('canvas'); f.width = f.height = side;
+      f.getContext('2d').drawImage(v, ...fr, 0, 0, side, side);
+      S.views[sec] = { sharp, cut: f };
+      stripSet(sec, S.views[sec], !old);
+      if (!old) { S.lastNew = now; navigator.vibrate?.(12); }
+    }
+  }
+  ui(now);
+  if (S) S.timer = setTimeout(sample, 120);
 }
 
 function ui(now) {
-  const n = S.views.filter(Boolean).length;
-  $('pval').style.strokeDashoffset = RING * (1 - n / TARGET); $('pnum').textContent = n;
+  const n = S.views.filter(Boolean).length, pct = Math.round(S.deg / 3.6);
+  $('pval').style.strokeDashoffset = RING * (1 - S.deg / 360); $('pnum').textContent = pct + '%';
   $('finish').disabled = n < 2; $('finish').textContent = n < 2 ? 'Build 3D' : `Build 3D from ${Math.min(n, MAX)} views`;
-  const kp = S.parts[0].kp, aim = $('aim').style; aim.left = kp.x * 100 + '%'; aim.top = kp.y * 100 + '%';
   $('hint').textContent =
-    !S.ready ? 'Getting the object finder ready…' :
-    S.seg && !S.cur ? 'Tap the object you want to scan' :
-    exploring(now) ? 'Finding the whole object… hold still' :
-    S.gyro && S.rate > 45 ? 'A bit slower…' :
-    n === 0 ? 'Got it. Tap any missing part, then walk slowly around it' :
-    now - S.lastNew > 5000 ? 'Keep walking around the object' :
-    `Nice. Keep going, ${TARGET - n} more to go`;
-  if (n >= TARGET) finishScan(true);
+    !S.ready ? 'Getting ready…' :
+    S.found <= 0.5 ? 'Fit the object inside the square' :
+    S.fast ? 'A bit slower…' :
+    S.deg < 5 ? 'Now move slowly around it: sides, back and top' :
+    now - S.lastNew > 5000 && pct < 100 ? 'Keep moving around it, or turn it in your hand' :
+    pct < 100 ? 'Nice, keep going…' : 'Done!';
+  if (S.deg >= 360 && n >= TARGET - 2) finishScan(true);
 }
 
-function step(v, now) {
-  const crop = cover(v), ar = crop[2] / crop[3];
-  const mw = ar >= 1 ? SEG : Math.round(SEG * ar), mh = ar >= 1 ? Math.round(SEG / ar) : SEG;
-  if (work.width !== mw || work.height !== mh) { work.width = mw; work.height = mh; }
-  wctx.drawImage(v, ...crop, 0, 0, mw, mh);
-  if (S.seg) {
-    let U = null;
-    try {
-      for (const p of S.parts) {
-        const g = segAt(p.kp);
-        if (!g || g.area < 0.002 || g.area > 0.6) { p.lost++; continue; }
-        p.lost = 0; track(p, g);
-        if (!U || U.length !== g.m.length) U = new Uint8Array(g.m.length), S.uw = g.w, S.uh = g.h;
-        for (let i = 0; i < g.m.length; i++) if (g.m[i]) U[i] = 1;
-      }
-      S.parts = S.parts.filter((p, i) => i === 0 || p.lost < 15);
-      const g = U && stats(U, S.uw, S.uh);
-      if (g && S.parts.length < 5 && (S.frame = (S.frame || 0) + 1) % 2 === 0) probe(g);
-      S.union = g;
-    } catch (e) { console.warn('segment failed', e); S.seg = null; }
-    const g = S.union;
-    // A sudden jump in size is usually a misfire (outline jumped to the floor): ignore it unless it lasts.
-    const sane = g && g.area > 0.01 && g.area < 0.7;
-    const steady = sane && (!S.area || (g.area > S.area * 0.5 && g.area < S.area * 2) || S.odd > 12);
-    if (steady) {
-      if (!S.cur) S.lockedAt = now;
-      S.odd = 0; S.lost = 0; S.area = S.area ? S.area * 0.7 + g.area * 0.3 : g.area;
-      if (!S.conf || S.conf.length !== g.m.length) { S.conf = new Float32Array(g.m.length); S.cw = g.w; S.ch = g.h; }
-      for (let i = 0; i < g.m.length; i++) S.conf[i] = S.conf[i] * 0.45 + g.m[i] * 0.55;
-      S.cur = g;
-    } else {
-      S.cur = null; S.odd = (S.odd || 0) + 1;
-      if (S.conf) for (let i = 0; i < S.conf.length; i++) S.conf[i] *= 0.8; // fade out instead of flicker
-      if (++S.lost > 30 && !S.tapped) { S.parts = [{ kp: { x: 0.5, y: 0.5 }, lost: 0 }]; S.area = 0; S.lost = 0; }
-    }
-    drawOverlay();
-  } else S.cur = null;
-  const dt = now - (S.lastCap || now);
-  if (now - (S.lastCap || 0) > 150) { S.lastCap = now; capture(v, crop, now, dt); }
-}
-
-function loop() {
+$('ret').addEventListener('pointerdown', e => {
   if (!S) return;
-  const v = $('vid'), now = performance.now();
-  if (v.videoWidth && S.ready) step(v, now);
-  if (S) ui(now); // may finish the scan
-  if (S) S.raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(loop) : requestAnimationFrame(loop);
-}
-
-ov.addEventListener('pointerdown', e => {
-  if (!S) return;
-  const r = ov.getBoundingClientRect();
-  const kp = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, U = S.cur;
-  const inside = U && U.m[Math.floor(kp.y * U.h) * U.w + Math.floor(kp.x * U.w)];
-  if (U && !inside) S.parts.push({ kp, lost: 0 }); // tap a part that isn't outlined to add it
-  else { S.parts = [{ kp, lost: 0 }]; S.conf = null; } // tap the outline (or nothing yet) to start over there
-  S.area = 0; S.odd = 0; S.tapped = true; S.lastPart = performance.now();
-  const a = $('aim'); a.classList.remove('ping'); void a.offsetWidth; a.classList.add('ping');
+  const r = $('ret').getBoundingClientRect();
+  S.kp = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; // the finder now looks here
 });
 
-// Gyroscope: add up the turn rate around the gravity direction. Circling an object while pointing at it turns the
-// phone a full 360° around that axis, however the phone is held, with none of the compass's jumps.
+// Gyroscope: total rotation speed in every direction (deg/s), smoothed.
 function onMotion(e) {
-  const s = S, r = e.rotationRate, g = e.accelerationIncludingGravity;
-  if (!s || !r || r.alpha == null || !g || g.x == null) return;
-  const gl = Math.hypot(g.x, g.y, g.z); if (!gl) return;
-  const t = e.timeStamp, dt = s.lastT ? Math.min(0.1, (t - s.lastT) / 1000) : 0; s.lastT = t;
-  const w = (r.beta * g.x + r.gamma * g.y + r.alpha * g.z) / gl; // deg/s around the vertical
-  s.yaw += w * dt; s.rate = s.rate * 0.9 + Math.abs(w) * 0.1; s.gyro = true;
+  const r = e.rotationRate; if (!S || !r || r.alpha == null) return;
+  S.rate = S.rate * 0.8 + Math.hypot(r.alpha, r.beta, r.gamma) * 0.2; S.gyro = true;
 }
 
 async function startScan() {
@@ -412,26 +346,25 @@ async function startScan() {
   const v = $('vid'); v.srcObject = stream;
   $('scanner').hidden = false; document.body.style.overflow = 'hidden';
   [...$('strip').children].forEach(c => { c.className = ''; c.replaceChildren(); });
-  octx.clearRect(0, 0, ov.width, ov.height);
   try { await v.play(); } catch {}
-  const me = S = { stream, parts: [{ kp: { x: 0.5, y: 0.5 }, lost: 0 }], views: [], seg: null, ready: false,
-    lastNew: 0, lastPart: 0, lockedAt: 0, yaw: 0, rate: 0, gyro: false, aimTime: 0 };
+  const me = S = { stream, kp: { x: 0.5, y: 0.5 }, views: [], seg: null, ready: false, found: 0, deg: 0, rate: 0, gyro: false, lastNew: 0 };
   addEventListener('devicemotion', onMotion);
-  loadSegmenter().then(seg => { me.seg = seg; me.ready = true; },
-    e => { console.warn('object finder failed', e); me.ready = true; });
-  loop();
+  // Don't wait long for the object finder: scanning works without it, the highlight just appears once it's ready.
+  setTimeout(() => { me.ready = true; }, 2500);
+  loadSegmenter().then(seg => { me.seg = seg; me.ready = true; }, e => { console.warn('object finder failed', e); me.ready = true; });
+  sample();
 }
 
 function stopScan() {
   const s = S; if (!s) return null;
-  S = null;
+  S = null; clearTimeout(s.timer);
   removeEventListener('devicemotion', onMotion);
   s.stream.getTracks().forEach(t => t.stop());
   $('scanner').hidden = true; document.body.style.overflow = '';
   return s;
 }
 
-// Spread the chosen views evenly around the walk.
+// Spread the chosen views evenly over the movement.
 function pickViews(views, k) {
   const got = views.filter(Boolean);
   if (got.length <= k) return got;
@@ -441,7 +374,7 @@ function pickViews(views, k) {
 async function finishScan(auto) {
   const s = stopScan(); if (!s) return;
   const chosen = pickViews(s.views, MAX);
-  if (!chosen.length) return status('Nothing was captured. Tap the object so the outline locks on, then walk around it.', true);
+  if (!chosen.length) return status('Nothing was captured. Fit the object in the square and move around it.', true);
   photos.forEach(p => URL.revokeObjectURL(p.url)); photos = [];
   document.querySelector('model-viewer')?.remove(); $('dl').hidden = $('ar').hidden = $('clay').hidden = true;
   $('empty').hidden = true; startPreview(chosen);
