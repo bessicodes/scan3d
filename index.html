@@ -2,27 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Scan to 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE calm, practical tool. IDEA a photo studio turntable. PICTURE the 3D viewer itself.
+/* VOICE calm, practical tool. IDEA a pocket 3D scanner: full-screen camera, outline locks on, ring fills as you circle.
+   PICTURE the live camera with the object outlined, then the model on a studio turntable.
    COLOUR warm grey studio, graphite ink, one orange accent. TYPE Inter. LAYOUT one column, phone first. */
 :root{color-scheme:light dark;--bg:light-dark(#f3f1ee,#151514);--card:light-dark(#fff,#1f1f1d);--ink:light-dark(#1b1b1a,#efede9);--mute:light-dark(#6d6a65,#a19d96);--line:light-dark(#e2ded8,#33322f);--acc:#e8601c}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+main{max-width:640px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px 40px}
 h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 p{margin:0 0 14px;color:var(--mute)}
 .stage{position:relative;aspect-ratio:1;border-radius:18px;background:radial-gradient(circle at 50% 40%,var(--card),var(--bg));border:1px solid var(--line);overflow:hidden}
 model-viewer{width:100%;height:100%;--poster-color:transparent}
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
 .empty svg{width:96px;opacity:.5;margin-bottom:8px}
+.prev{position:absolute;inset:6% 14% auto;margin:0;pointer-events:none}
+.prev canvas{display:block;width:100%;aspect-ratio:1}
+.prev figcaption{text-align:center;color:var(--mute);font-weight:600;font-size:14px}
 .thumbs{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
-.thumbs figure{margin:0;position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
-.thumbs img{width:100%;height:100%;object-fit:cover}
+.thumbs figure{margin:0;position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.thumbs img{width:100%;height:100%;object-fit:contain}
 .thumbs button{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:14px;line-height:1}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .btn{flex:1 1 160px;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 16px Inter,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none}
@@ -35,39 +39,47 @@ input[type=file]{display:none}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px;display:none}
 .bar i{display:block;height:100%;width:40%;background:var(--acc);animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
 ol{padding-left:20px;color:var(--mute);margin:18px 0 0}
 ol li{margin-bottom:4px}
-video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
-#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-.aim{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #0006;pointer-events:none}
-.ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.ring rect{fill:#fff;stroke:#0007;stroke-width:.6;opacity:.75;transition:fill .2s}.ring rect.on{fill:var(--acc);opacity:1}
-.prev{position:absolute;top:10px;left:10px;width:34%;margin:0;border-radius:14px;overflow:hidden;background:#1b1b1acc;border:2px solid #fff;pointer-events:none}
-.prev canvas{display:block;width:100%;aspect-ratio:1}
-.prev figcaption{font-size:12px;font-weight:600;color:#fff;text-align:center;padding:3px 4px 5px}
-.prev.big{inset:8% 18% auto;width:auto;border:0;background:transparent}
-.prev.big figcaption{color:var(--mute);font-size:14px}
-.hint{position:absolute;left:12px;right:12px;bottom:12px;padding:8px 12px;border-radius:12px;background:#000a;color:#fff;font-weight:600;text-align:center;font-size:15px}
 small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
+
+/* Full-screen scanner */
+.scanner{position:fixed;inset:0;z-index:10;background:#000;color:#fff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.scanner video,.scanner #ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#ov{cursor:crosshair}
+.aim{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #0005;pointer-events:none;transition:left .12s linear,top .12s linear}
+.aim.ping{animation:ping .5s ease-out}
+@keyframes ping{from{transform:scale(2.2);opacity:.3}to{transform:scale(1);opacity:1}}
+.top{position:absolute;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 14px 24px;display:flex;align-items:center;gap:12px;background:linear-gradient(#000b,#0000)}
+.prog{flex:none;width:56px;height:56px}
+.prog circle{fill:none;stroke-width:5}
+.prog .trk{stroke:#fff3}.prog .val{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .3s;transform:rotate(-90deg);transform-origin:50% 50%}
+.prog text{fill:#fff;font:700 15px Inter,sans-serif;text-anchor:middle;dominant-baseline:central}
+#hint{flex:1;font-weight:600;font-size:16px;line-height:1.3;text-shadow:0 1px 3px #000a}
+.x{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:22px;cursor:pointer}
+.bottom{position:absolute;left:0;right:0;bottom:0;padding:24px 14px max(16px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}
+.strip{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-bottom:12px}
+.strip div{aspect-ratio:1;border-radius:8px;background:#fff1;border:1px solid #fff2;overflow:hidden}
+.strip div.on{background:#fffe;border-color:var(--acc)}
+.strip canvas{width:100%;height:100%;display:block}
+.strip div.new{animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(1.5)}to{transform:scale(1)}}
+#finish{width:100%;min-height:56px;border-radius:16px;border:0;background:var(--acc);color:#fff;font:700 17px Inter,sans-serif;cursor:pointer}
+#finish:disabled{background:#fff3;color:#fffa}
+@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}.aim,.strip div.new,.aim.ping{animation:none;transition:none}}
 </style>
 </head>
 <body>
 <main>
   <h1>Scan to 3D</h1>
-  <p>Point your camera at an object, like a chair. It lights up orange. Walk slowly around it and, when the ring is full, it becomes a 3D model you can spin, zoom and place in your room.</p>
+  <p>Point your camera at an object, like a chair. It gets outlined. Walk slowly around it and it becomes a 3D model you can spin, zoom and place in your room.</p>
 
   <div class="stage" id="stage">
-    <video id="vid" playsinline muted></video>
-    <canvas id="view" hidden aria-label="Camera view. Tap the object to scan it."></canvas>
-    <div class="aim" id="aim" hidden></div>
-    <figure class="prev" id="prev" hidden><canvas id="pv" width="320" height="320"></canvas><figcaption id="pvcap">What will be built</figcaption></figure>
-    <svg class="ring" id="ring" viewBox="0 0 100 100" hidden></svg>
-    <div class="hint" id="hint" hidden></div>
     <div class="empty" id="empty"><div>
       <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 8h28v24H18zM14 32h36v6H14zM18 38v18M46 38v18M22 38v10M42 38v10"/></svg>
       <div>Your 3D model shows up here</div>
     </div></div>
+    <figure class="prev" id="prev" hidden><canvas id="pv" width="320" height="320"></canvas><figcaption>Building this in 3D…</figcaption></figure>
   </div>
 
   <div class="thumbs" id="thumbs"></div>
@@ -90,30 +102,48 @@ small{display:block;color:var(--mute);margin-top:18px;font-size:13px}
   <div class="bar" id="bar"><i></i></div>
 
   <ol>
-    <li>Put the object somewhere clear with space to walk around it, in good light.</li>
-    <li>Keep the whole object in the frame, about 1.5 m (5 ft) away. If the wrong thing lights up, tap the object you want.</li>
-    <li>Walk slowly around it while the ring fills up. Tap Finish early if you can't get all the way round.</li>
+    <li>Put the object somewhere with space to walk all the way round it, in good even light.</li>
+    <li>Tap the object on screen. A white outline locks on and follows it.</li>
+    <li>Walk a slow full circle at chest height, keeping the whole object in view. Each 30° you walk fills a square at the bottom.</li>
   </ol>
-  <small>Runs on free public AI GPUs (TRELLIS by Microsoft, with Stable Fast 3D by Stability AI as a backup). The object finder runs on your phone; only the cut-out frames are sent to Hugging Face to build the model. Free use is limited to a few scans a day per connection. If you hit the limit, switch between Wi-Fi and mobile data or try again tomorrow.</small>
+  <small>The object finder runs on your phone; only the cut-out views are sent to free public AI GPUs on Hugging Face (TRELLIS by Microsoft, with Stable Fast 3D by Stability AI as a backup) to build the model. Free use is limited to a few scans a day per connection. If you hit the limit, switch between Wi-Fi and mobile data or try again tomorrow.</small>
 </main>
+
+<div class="scanner" id="scanner" hidden>
+  <video id="vid" playsinline muted autoplay></video>
+  <canvas id="ov" aria-label="Camera view. Tap the object to scan."></canvas>
+  <div class="aim" id="aim"></div>
+  <div class="top">
+    <svg class="prog" viewBox="0 0 56 56" aria-hidden="true"><circle class="trk" cx="28" cy="28" r="23"/><circle class="val" id="pval" cx="28" cy="28" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"/><text x="28" y="28" id="pnum">0</text></svg>
+    <div id="hint" role="status" aria-live="polite">Starting camera…</div>
+    <button class="x" id="cancel" aria-label="Cancel scan">×</button>
+  </div>
+  <div class="bottom">
+    <div class="strip" id="strip"></div>
+    <button id="finish" disabled>Build 3D</button>
+  </div>
+</div>
 
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer.min.js"></script>
 <script>
 {
-const MAX = 6, SECTORS = 12;
+const MAX = 6;                 // views sent to the 3D AI
+const TARGET = 12;             // 30° slices of the walk round
+const SEG = 256;               // segmentation working size (long side)
 const TRELLIS = 'https://trellis-community-trellis.hf.space/gradio_api';
 const SF3D = 'https://stabilityai-stable-fast-3d.hf.space';
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const $ = id => document.getElementById(id);
-let photos = [], busy = false, scanning = null;
+let photos = [], busy = false, S = null;
 
 function status(text, err) { $('status').textContent = text; $('status').className = err ? 'err' : ''; }
 function render() {
-  $('thumbs').innerHTML = photos.map((p, i) => `<figure><img src="${p.url}" alt="Photo ${i + 1}"><button aria-label="Remove photo ${i + 1}" data-i="${i}">×</button></figure>`).join('');
-  $('go').hidden = busy || !photos.length || scanning;
+  $('thumbs').innerHTML = photos.map((p, i) => `<figure><img src="${p.url}" alt="View ${i + 1}"><button aria-label="Remove view ${i + 1}" data-i="${i}">×</button></figure>`).join('');
+  $('go').hidden = busy || !photos.length;
 }
 $('thumbs').onclick = e => { const i = e.target.dataset.i; if (i == null || busy) return; URL.revokeObjectURL(photos[i].url); photos.splice(i, 1); render(); };
 
-// Phone photos are huge: shrink to 1024px JPEG before upload.
+// ---------- Photos from the gallery (fallback) ----------
 async function shrink(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const s = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
@@ -121,28 +151,17 @@ async function shrink(file) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
 }
-async function add(e) {
+$('pick').onchange = async e => {
   for (const f of e.target.files) {
     if (photos.length >= MAX) { status(`Up to ${MAX} photos.`, true); break; }
     try { const blob = await shrink(f); photos.push({ blob, url: URL.createObjectURL(blob) }); }
     catch { status('Could not read that photo. Try a JPEG or PNG.', true); }
   }
   e.target.value = ''; render();
-}
-$('pick').onchange = add;
+};
 
-// Live scan. The camera feed is drawn square onto #view; MediaPipe Magic Touch outlines whatever sits under the
-// aim dot (tap to move it). The compass heading tells how far round the object you've walked, and each 30° slice
-// keeps its sharpest frame, cut out along the highlight.
-$('ring').innerHTML = Array.from({ length: SECTORS }, (_, i) => `<rect x="48" y="3" width="4" height="9" rx="2" transform="rotate(${i * 360 / SECTORS} 50 50)"/>`).join('');
-const W = 256;                                   // segmentation working size
-const work = document.createElement('canvas'); work.width = work.height = W;
-const wctx = work.getContext('2d', { willReadFrequently: true });
-const over = document.createElement('canvas');   // orange highlight at mask resolution
-const octx = over.getContext('2d');
-const view = $('view'), vctx = view.getContext('2d');
-const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
-let segP = null;                                  // shared promise: the model loads once per visit
+// ---------- Object finder (MediaPipe Magic Touch, runs on the phone) ----------
+let segP = null;
 function loadSegmenter() {
   return segP ??= (async () => {
     const { FilesetResolver, InteractiveSegmenterLegacy: IS } = await import(MP + '/vision_bundle.mjs');
@@ -151,175 +170,306 @@ function loadSegmenter() {
     try { return await IS.createFromOptions(fs, opts('GPU')); } catch { return IS.createFromOptions(fs, opts('CPU')); }
   })();
 }
+// Start downloading it in the background so it's ready by the time you tap Scan.
+addEventListener('load', () => { if (!navigator.connection?.saveData) setTimeout(() => loadSegmenter().catch(() => {}), 800); });
 
-function sharpness(ctx, w, h) {
-  const d = ctx.getImageData(0, 0, w, h).data; let sum = 0, sq = 0, n = 0;
+// ---------- Scanner ----------
+// Each frame: crop the video to what's on screen, segment the object's parts at their tracking points, merge them,
+// smooth over time and draw the outline. The gyroscope measures how far round the object you've walked; each 30°
+// slice keeps its sharpest view, cropped around the outline.
+const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+const ov = $('ov'), octx = ov.getContext('2d');
+$('strip').innerHTML = '<div></div>'.repeat(TARGET);
+const RING = 2 * Math.PI * 23;
+
+function cover(v) { // the part of the video that object-fit:cover shows on screen
+  const ar = innerWidth / innerHeight, vw = v.videoWidth, vh = v.videoHeight;
+  let cw = vw, ch = vw / ar; if (ch > vh) { ch = vh; cw = vh * ar; }
+  return [(vw - cw) / 2, (vh - ch) / 2, cw, ch];
+}
+
+// Segment the object under one point; keep only the piece connected to that point.
+function segAt(kp) {
+  let res = null;
+  S.seg.segment(work, { keypoint: kp }, r => {
+    const cm = r.categoryMask; if (!cm) return;
+    const a = cm.getAsUint8Array(), w = cm.width, h = cm.height;
+    const start = Math.min(h - 1, Math.floor(kp.y * h)) * w + Math.min(w - 1, Math.floor(kp.x * w)), obj = a[start];
+    const m = new Uint8Array(a.length), stack = [start]; m[start] = 1;
+    let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    while (stack.length) {
+      const i = stack.pop(), x = i % w, y = (i - x) / w; n++; sx += x; sy += y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+        if (j >= 0 && j < a.length && !m[j] && a[j] === obj) { m[j] = 1; stack.push(j); }
+    }
+    res = { m, w, h, area: n / a.length, cx: sx / n, cy: sy / n, box: [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h] };
+    cm.close?.();
+  });
+  return res;
+}
+// Area, centre and box of a 0/1 mask.
+function stats(m, w, h) {
+  let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let i = 0; i < m.length; i++) if (m[i]) { const x = i % w, y = (i - x) / w; n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return n ? { m, w, h, area: n / m.length, cx: sx / n, cy: sy / n, box: [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h] } : null;
+}
+
+// Move a part's point to its own pixel nearest the part's centre, so it follows the object as you walk.
+function track(p, g) {
+  let best = 1e9, bx = g.cx, by = g.cy;
+  for (let y = 0; y < g.h; y += 2) for (let x = 0; x < g.w; x += 2) if (g.m[y * g.w + x]) {
+    const d = (x - g.cx) ** 2 + (y - g.cy) ** 2; if (d < best) { best = d; bx = x; by = y; }
+  }
+  p.kp = { x: (bx + 0.5) / g.w, y: (by + 0.5) / g.h };
+}
+
+// Magic Touch outlines one part (a chair's seat). Probe just outside the outline: a neighbouring piece that touches
+// it, isn't huge and doesn't run off two edges of the screen (floor, wall) is more of the same object, so add it.
+function probe(U) {
+  const { m, w, h, cx, cy } = U, edges = [];
+  for (let i = w; i < m.length - w; i++) if (m[i] && (!m[i - 1] || !m[i + 1] || !m[i - w] || !m[i + w])) edges.push(i);
+  if (!edges.length) return;
+  const i = edges[Math.floor(Math.random() * edges.length)], x = i % w, y = (i - x) / w;
+  const L = Math.hypot(x - cx, y - cy) || 1, px = Math.round(x + (x - cx) / L * 4), py = Math.round(y + (y - cy) / L * 4);
+  if (px < 0 || py < 0 || px >= w || py >= h || m[py * w + px]) return;
+  const kp = { x: (px + 0.5) / w, y: (py + 0.5) / h }, g = segAt(kp);
+  if (!g || g.w !== w || g.area < 0.002 || g.area > 0.35) return;
+  const [bx0, by0, bx1, by1] = g.box;
+  if ((bx0 <= 0.01) + (by0 <= 0.01) + (bx1 >= 0.99) + (by1 >= 0.99) >= 2) return;
+  let overlap = 0, touch = 0;
+  for (let k = 0; k < g.m.length; k++) if (g.m[k]) {
+    if (m[k]) overlap++;
+    else { const kx = k % w; if ((kx > 0 && m[k - 1]) || (kx < w - 1 && m[k + 1]) || m[k - w] || m[k + w]) touch++; }
+  }
+  if (overlap > g.area * g.m.length * 0.5 || touch < 3) return;
+  S.parts.push({ kp, lost: 0 }); S.area = 0; S.lastPart = performance.now();
+}
+
+function drawOverlay() {
+  const c = S.conf; if (!c) { octx.clearRect(0, 0, ov.width, ov.height); return; }
+  const w = S.cw, h = S.ch;
+  if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
+  const img = octx.createImageData(w, h), d = img.data;
+  for (let i = 0; i < c.length; i++) {
+    if (c[i] < 0.5) continue;
+    const x = i % w, edge = x === 0 || x === w - 1 || c[i - 1] < 0.5 || c[i + 1] < 0.5 || (c[i - w] ?? 0) < 0.5 || (c[i + w] ?? 0) < 0.5;
+    if (edge) d.set([255, 255, 255, 255], i * 4); else d.set([232, 96, 28, 60], i * 4);
+  }
+  octx.putImageData(img, 0, 0);
+}
+
+function sharpness(d, w, h) {
+  let sum = 0, sq = 0, n = 0;
   for (let y = 1; y < h - 1; y += 2) for (let x = 1; x < w - 1; x += 2) {
-    const g = i => d[i * 4 + 1], i = y * w + x;
-    const l = 4 * g(i) - g(i - 1) - g(i + 1) - g(i - w) - g(i + w); sum += l; sq += l * l; n++;
+    const i = (y * w + x) * 4, g = k => d[k + 1];
+    const l = 4 * g(i) - g(i - 4) - g(i + 4) - g(i - w * 4) - g(i + w * 4); sum += l; sq += l * l; n++;
   }
   return sq / n - (sum / n) ** 2; // variance of the Laplacian: higher = sharper
 }
-// Square centre crop of the video, so the view, the mask and the saved frame all line up.
-function crop(v) { const s = Math.min(v.videoWidth, v.videoHeight); return [(v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s]; }
 
-// Segment the current frame at the aim point. Returns the object mask (1 = object) or null.
-function segment(S) {
-  if (!S.seg) return null;
-  let out = null;
-  try {
-    S.seg.segment(work, { keypoint: S.kp }, r => {
-      const m = r.categoryMask; if (!m) return;
-      const a = m.getAsUint8Array(), w = m.width, h = m.height;
-      const start = Math.min(h - 1, Math.floor(S.kp.y * h)) * w + Math.min(w - 1, Math.floor(S.kp.x * w)), obj = a[start];
-      // Keep only the piece connected to the aim point, so stray specks never reach the 3D model.
-      const mask = new Uint8Array(a.length), stack = [start]; mask[start] = 1; let n = 0;
-      while (stack.length) {
-        const i = stack.pop(), x = i % w; n++;
-        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-          if (j >= 0 && j < a.length && !mask[j] && a[j] === obj) { mask[j] = 1; stack.push(j); }
+// Full-resolution view of the object: a square crop around its outline with extra room below for legs. The 3D AI's
+// own background remover does the final cut, which is finer than ours and leaves shadows out.
+function grabView(v, crop, g) {
+  let [x0, y0, x1, y1] = g ? g.box : [0.1, 0.1, 0.9, 0.9];
+  const bw = x1 - x0, bh = y1 - y0;
+  x0 -= bw * 0.2; x1 += bw * 0.2; y0 -= bh * 0.15; y1 += bh * 0.45;
+  const fx0 = crop[0] + x0 * crop[2], fy0 = crop[1] + y0 * crop[3], fw = (x1 - x0) * crop[2], fh = (y1 - y0) * crop[3];
+  const side = Math.min(Math.max(fw, fh), v.videoWidth, v.videoHeight);
+  const sx = Math.max(0, Math.min(v.videoWidth - side, fx0 + fw / 2 - side / 2)), sy = Math.max(0, Math.min(v.videoHeight - side, fy0 + fh / 2 - side / 2));
+  const f = document.createElement('canvas'); f.width = f.height = Math.round(Math.min(1024, side));
+  f.getContext('2d').drawImage(v, sx, sy, side, side, 0, 0, f.width, f.height);
+  return { cut: f, box: [0, 0, 1, 1] };
+}
+function drawFit(ctx, size, { cut, box }) {
+  const bw = (box[2] - box[0]) * cut.width, bh = (box[3] - box[1]) * cut.height, k = size / Math.max(bw, bh);
+  ctx.clearRect(0, 0, size, size);
+  ctx.drawImage(cut, box[0] * cut.width, box[1] * cut.height, bw, bh, (size - bw * k) / 2, (size - bh * k) / 2, bw * k, bh * k);
+}
+function stripSet(i, view, fresh) {
+  const cell = $('strip').children[i]; cell.className = fresh ? 'on new' : 'on';
+  const c = document.createElement('canvas'); c.width = c.height = 96; drawFit(c.getContext('2d'), 96, view);
+  cell.replaceChildren(c); if (fresh) setTimeout(() => cell.classList.remove('new'), 400);
+}
+
+// Which 30° slice of the walk are we in? With a gyroscope: the turn so far around the vertical axis. Without one:
+// one slice per 1.5 s of steady aiming.
+function slice() {
+  if (S.gyro) return Math.floor((((S.yaw % 360) + 360) % 360) / (360 / TARGET));
+  return Math.min(TARGET - 1, Math.floor(S.aimTime / 1500));
+}
+
+// Before the first view: hold still while the outline grows to the whole object (parts found in the last 1.5 s, max 6 s).
+const exploring = now => S.seg && (!S.cur || (!S.views.length && ((now - S.lastPart < 1500 && now - S.lockedAt < 6000) || now - S.lockedAt < 1200)));
+function capture(v, crop, now, dt) {
+  if (S.seg && !S.cur) return;
+  if (exploring(now)) return;
+  S.aimTime += dt;
+  if (S.gyro && S.rate > 45) return; // turning too fast: frames would be blurry
+  const sec = slice(), d = wctx.getImageData(0, 0, work.width, work.height).data, sharp = sharpness(d, work.width, work.height);
+  const old = S.views[sec];
+  if (old && sharp <= old.sharp * 1.15) return;
+  S.views[sec] = { sharp, sec, ...grabView(v, crop, S.cur) };
+  stripSet(sec, S.views[sec], !old);
+  if (!old) { S.lastNew = now; navigator.vibrate?.(12); }
+}
+
+function ui(now) {
+  const n = S.views.filter(Boolean).length;
+  $('pval').style.strokeDashoffset = RING * (1 - n / TARGET); $('pnum').textContent = n;
+  $('finish').disabled = n < 2; $('finish').textContent = n < 2 ? 'Build 3D' : `Build 3D from ${Math.min(n, MAX)} views`;
+  const kp = S.parts[0].kp, aim = $('aim').style; aim.left = kp.x * 100 + '%'; aim.top = kp.y * 100 + '%';
+  $('hint').textContent =
+    !S.ready ? 'Getting the object finder ready…' :
+    S.seg && !S.cur ? 'Tap the object you want to scan' :
+    exploring(now) ? 'Finding the whole object… hold still' :
+    S.gyro && S.rate > 45 ? 'A bit slower…' :
+    n === 0 ? 'Got it. Tap any missing part, then walk slowly around it' :
+    now - S.lastNew > 5000 ? 'Keep walking around the object' :
+    `Nice. Keep going, ${TARGET - n} more to go`;
+  if (n >= TARGET) finishScan(true);
+}
+
+function step(v, now) {
+  const crop = cover(v), ar = crop[2] / crop[3];
+  const mw = ar >= 1 ? SEG : Math.round(SEG * ar), mh = ar >= 1 ? Math.round(SEG / ar) : SEG;
+  if (work.width !== mw || work.height !== mh) { work.width = mw; work.height = mh; }
+  wctx.drawImage(v, ...crop, 0, 0, mw, mh);
+  if (S.seg) {
+    let U = null;
+    try {
+      for (const p of S.parts) {
+        const g = segAt(p.kp);
+        if (!g || g.area < 0.002 || g.area > 0.6) { p.lost++; continue; }
+        p.lost = 0; track(p, g);
+        if (!U || U.length !== g.m.length) U = new Uint8Array(g.m.length), S.uw = g.w, S.uh = g.h;
+        for (let i = 0; i < g.m.length; i++) if (g.m[i]) U[i] = 1;
       }
-      out = { mask, w, h, frac: n / a.length };
-      m.close?.();
-    });
-  } catch (e) { console.warn('segment failed', e); S.seg = null; status('Object highlighting stopped; scanning whole frames instead.'); }
-  return out;
-}
-
-function drawFrame() {
-  const S = scanning; if (!S) return;
-  const v = $('vid');
-  if (v.videoWidth) {
-    const c = crop(v);
-    wctx.drawImage(v, ...c, 0, 0, W, W);
-    const m = segment(S);
-    S.mask = m;
-    vctx.drawImage(v, ...c, 0, 0, view.width, view.height);
-    if (m) {
-      if (over.width !== m.w) { over.width = m.w; over.height = m.h; }
-      const img = octx.createImageData(m.w, m.h);
-      for (let i = 0; i < m.mask.length; i++) if (m.mask[i]) img.data.set([232, 96, 28, 120], i * 4);
-      octx.putImageData(img, 0, 0);
-      vctx.drawImage(over, 0, 0, view.width, view.height);
+      S.parts = S.parts.filter((p, i) => i === 0 || p.lost < 15);
+      const g = U && stats(U, S.uw, S.uh);
+      if (g && S.parts.length < 5 && (S.frame = (S.frame || 0) + 1) % 2 === 0) probe(g);
+      S.union = g;
+    } catch (e) { console.warn('segment failed', e); S.seg = null; }
+    const g = S.union;
+    // A sudden jump in size is usually a misfire (outline jumped to the floor): ignore it unless it lasts.
+    const sane = g && g.area > 0.01 && g.area < 0.7;
+    const steady = sane && (!S.area || (g.area > S.area * 0.5 && g.area < S.area * 2) || S.odd > 12);
+    if (steady) {
+      if (!S.cur) S.lockedAt = now;
+      S.odd = 0; S.lost = 0; S.area = S.area ? S.area * 0.7 + g.area * 0.3 : g.area;
+      if (!S.conf || S.conf.length !== g.m.length) { S.conf = new Float32Array(g.m.length); S.cw = g.w; S.ch = g.h; }
+      for (let i = 0; i < g.m.length; i++) S.conf[i] = S.conf[i] * 0.45 + g.m[i] * 0.55;
+      S.cur = g;
+    } else {
+      S.cur = null; S.odd = (S.odd || 0) + 1;
+      if (S.conf) for (let i = 0; i < S.conf.length; i++) S.conf[i] *= 0.8; // fade out instead of flicker
+      if (++S.lost > 30 && !S.tapped) { S.parts = [{ kp: { x: 0.5, y: 0.5 }, lost: 0 }]; S.area = 0; S.lost = 0; }
     }
-  }
-  S.raf = requestAnimationFrame(drawFrame);
+    drawOverlay();
+  } else S.cur = null;
+  const dt = now - (S.lastCap || now);
+  if (now - (S.lastCap || 0) > 150) { S.lastCap = now; capture(v, crop, now, dt); }
 }
 
-// A highlight counts if it covers a sensible share of the view (not a speck, not the whole room).
-const locked = S => !S.seg ? true : !!S.mask && S.mask.frac > 0.02 && S.mask.frac < 0.8;
-
-function tick(S) {
-  const v = $('vid'); if (!v.videoWidth) return;
-  const ready = S.seg || S.segFailed;
-  const n = S.best.filter(Boolean).length;
-  if (!ready) return $('hint').textContent = 'Loading the object finder…';
-  if (!locked(S)) return $('hint').textContent = 'Aim the dot at the object, or tap it';
-  let sec;
-  if (S.heading != null) { S.start ??= S.heading; sec = Math.floor(((S.heading - S.start + 360) % 360) / (360 / SECTORS)); }
-  else sec = Math.min(SECTORS - 1, Math.floor((performance.now() - (S.t1 ??= performance.now())) / 1500)); // no motion sensor: one slice per 1.5 s
-  const score = sharpness(wctx, W, W);
-  if (!S.best[sec] || score > S.best[sec].score) {
-    const c = crop(v), f = document.createElement('canvas'); f.width = f.height = Math.min(1024, c[2]);
-    f.getContext('2d').drawImage(v, ...c, 0, 0, f.width, f.height);
-    S.best[sec] = { score, ...cutout({ frame: f, mask: S.mask }) };
-    $('ring').children[sec].classList.add('on');
-  }
-  const done = S.best.filter(Boolean).length;
-  $('hint').textContent = done >= SECTORS ? 'Got all sides!' : `Walk slowly around it: ${done} of ${SECTORS} sides`;
-  if (done >= SECTORS) finishScan();
+function loop() {
+  if (!S) return;
+  const v = $('vid'), now = performance.now();
+  if (v.videoWidth && S.ready) step(v, now);
+  if (S) ui(now); // may finish the scan
+  if (S) S.raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(loop) : requestAnimationFrame(loop);
 }
 
-// Cut the object out of a saved frame using its mask (soft edge so thin parts survive).
-function cutout({ frame, mask }) {
-  if (!mask) return { cut: frame, box: [0, 0, 1, 1] };
-  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-  for (let i = 0; i < mask.mask.length; i++) if (mask.mask[i]) {
-    const x = (i % mask.w) / mask.w, y = Math.floor(i / mask.w) / mask.h;
-    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-  }
-  const mc = document.createElement('canvas'); mc.width = mask.w; mc.height = mask.h;
-  const mctx = mc.getContext('2d'), img = mctx.createImageData(mask.w, mask.h);
-  for (let i = 0; i < mask.mask.length; i++) if (mask.mask[i]) img.data[i * 4 + 3] = 255;
-  mctx.putImageData(img, 0, 0);
-  const out = document.createElement('canvas'); out.width = out.height = frame.width;
-  const o = out.getContext('2d');
-  o.drawImage(frame, 0, 0);
-  o.globalCompositeOperation = 'destination-in';
-  o.filter = 'blur(2px)';
-  o.drawImage(mc, 0, 0, out.width, out.height);
-  return { cut: out, box: [x0, y0, x1 + 1 / mask.w, y1 + 1 / mask.h] };
-}
+ov.addEventListener('pointerdown', e => {
+  if (!S) return;
+  const r = ov.getBoundingClientRect();
+  const kp = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, U = S.cur;
+  const inside = U && U.m[Math.floor(kp.y * U.h) * U.w + Math.floor(kp.x * U.w)];
+  if (U && !inside) S.parts.push({ kp, lost: 0 }); // tap a part that isn't outlined to add it
+  else { S.parts = [{ kp, lost: 0 }]; S.conf = null; } // tap the outline (or nothing yet) to start over there
+  S.area = 0; S.odd = 0; S.tapped = true; S.lastPart = performance.now();
+  const a = $('aim'); a.classList.remove('ping'); void a.offsetWidth; a.classList.add('ping');
+});
 
-// Preview: flips through the captured cut-outs in walking order, like a turntable of what will be built.
-const pctx = $('pv').getContext('2d');
-let prevTimer = null, prevI = 0;
-function startPreview(getCuts, big) {
-  clearInterval(prevTimer); $('prev').hidden = false; $('prev').classList.toggle('big', !!big);
-  $('pvcap').textContent = big ? 'Building this in 3D…' : 'What will be built';
-  prevTimer = setInterval(() => {
-    const cuts = getCuts(); pctx.clearRect(0, 0, 320, 320);
-    if (!cuts.length) return;
-    const { cut, box } = cuts[prevI++ % cuts.length], W0 = cut.width;
-    const bw = (box[2] - box[0]) * W0, bh = (box[3] - box[1]) * W0, k = 290 / Math.max(bw, bh);
-    pctx.drawImage(cut, box[0] * W0, box[1] * W0, bw, bh, 160 - bw * k / 2, 160 - bh * k / 2, bw * k, bh * k);
-  }, 220);
+// Gyroscope: add up the turn rate around the gravity direction. Circling an object while pointing at it turns the
+// phone a full 360° around that axis, however the phone is held, with none of the compass's jumps.
+function onMotion(e) {
+  const s = S, r = e.rotationRate, g = e.accelerationIncludingGravity;
+  if (!s || !r || r.alpha == null || !g || g.x == null) return;
+  const gl = Math.hypot(g.x, g.y, g.z); if (!gl) return;
+  const t = e.timeStamp, dt = s.lastT ? Math.min(0.1, (t - s.lastT) / 1000) : 0; s.lastT = t;
+  const w = (r.beta * g.x + r.gamma * g.y + r.alpha * g.z) / gl; // deg/s around the vertical
+  s.yaw += w * dt; s.rate = s.rate * 0.9 + Math.abs(w) * 0.1; s.gyro = true;
 }
-function stopPreview() { clearInterval(prevTimer); $('prev').hidden = true; }
 
 async function startScan() {
   if (!navigator.mediaDevices?.getUserMedia) return status('This browser can\'t open the camera. Use "Or choose photos" instead.', true);
-  // iOS asks for motion permission; must happen inside the tap.
-  try { if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission(); } catch {}
+  // iOS asks for motion permission; it has to happen straight from the tap.
+  try { if (typeof DeviceMotionEvent?.requestPermission === 'function') await DeviceMotionEvent.requestPermission(); } catch {}
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch { return status('Camera blocked. Allow camera access for this site in your browser settings and try again.', true); }
-  const v = $('vid'); v.srcObject = stream; await v.play();
-  view.width = view.height = Math.min(1024, Math.round(view.clientWidth * devicePixelRatio) || 720);
-  photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; render();
-  $('empty').hidden = true; document.querySelector('model-viewer')?.remove(); $('clay').hidden = true;
-  view.hidden = $('ring').hidden = $('hint').hidden = $('aim').hidden = false; $('dl').hidden = $('ar').hidden = true;
-  [...$('ring').children].forEach(r => r.classList.remove('on'));
-  const S = scanning = { stream, best: [], heading: null, start: null, kp: { x: 0.5, y: 0.5 }, seg: null, mask: null };
-  moveAim(S.kp);
-  S.onOri = e => { const h = e.webkitCompassHeading ?? (e.alpha != null ? 360 - e.alpha : null); if (h != null) S.heading = h; };
-  addEventListener('deviceorientation', S.onOri);
-  $('scan').textContent = 'Finish scan';
   status('');
-  loadSegmenter().then(seg => { S.seg = seg; }, e => { console.warn('segmenter failed', e); S.segFailed = true; status('Object highlighting isn\'t available on this phone, so whole frames are scanned instead.'); });
-  S.timer = setInterval(() => tick(S), 250);
-  startPreview(() => S.best.filter(Boolean));
-  drawFrame();
+  const v = $('vid'); v.srcObject = stream;
+  $('scanner').hidden = false; document.body.style.overflow = 'hidden';
+  [...$('strip').children].forEach(c => { c.className = ''; c.replaceChildren(); });
+  octx.clearRect(0, 0, ov.width, ov.height);
+  try { await v.play(); } catch {}
+  const me = S = { stream, parts: [{ kp: { x: 0.5, y: 0.5 }, lost: 0 }], views: [], seg: null, ready: false,
+    lastNew: 0, lastPart: 0, lockedAt: 0, yaw: 0, rate: 0, gyro: false, aimTime: 0 };
+  addEventListener('devicemotion', onMotion);
+  loadSegmenter().then(seg => { me.seg = seg; me.ready = true; },
+    e => { console.warn('object finder failed', e); me.ready = true; });
+  loop();
 }
-function moveAim(kp) { Object.assign($('aim').style, { left: kp.x * 100 + '%', top: kp.y * 100 + '%' }); }
-view.addEventListener('pointerdown', e => {
-  if (!scanning) return;
-  const r = view.getBoundingClientRect();
-  scanning.kp = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-  moveAim(scanning.kp);
-});
 
-async function finishScan() {
-  const S = scanning; if (!S) return;
-  clearInterval(S.timer); cancelAnimationFrame(S.raf); removeEventListener('deviceorientation', S.onOri);
-  S.stream.getTracks().forEach(t => t.stop()); scanning = null;
-  view.hidden = $('ring').hidden = $('hint').hidden = $('aim').hidden = true; $('scan').textContent = 'Scan again';
-  const got = S.best.filter(Boolean);
-  if (!got.length) { $('empty').hidden = false; return status('Nothing was captured. Aim the dot at the object until it lights up orange, then walk around it.', true); }
-  const pickN = Math.min(MAX, got.length); // spread the chosen frames evenly around the circle
-  const chosen = Array.from({ length: pickN }, (_, i) => got[Math.floor(i * got.length / pickN)]);
-  startPreview(() => chosen, true);
-  for (const f of chosen) { const blob = await new Promise(r => f.cut.toBlob(r, 'image/png')); photos.push({ blob, url: URL.createObjectURL(blob) }); }
-  render(); build();
+function stopScan() {
+  const s = S; if (!s) return null;
+  S = null;
+  removeEventListener('devicemotion', onMotion);
+  s.stream.getTracks().forEach(t => t.stop());
+  $('scanner').hidden = true; document.body.style.overflow = '';
+  return s;
 }
-$('scan').onclick = () => scanning ? finishScan() : startScan();
 
-// Minimal Gradio queue client: one session per scan so the Space keeps our state between steps.
+// Spread the chosen views evenly around the walk.
+function pickViews(views, k) {
+  const got = views.filter(Boolean);
+  if (got.length <= k) return got;
+  return Array.from({ length: k }, (_, i) => got[Math.floor(i * got.length / k)]);
+}
+
+async function finishScan(auto) {
+  const s = stopScan(); if (!s) return;
+  const chosen = pickViews(s.views, MAX);
+  if (!chosen.length) return status('Nothing was captured. Tap the object so the outline locks on, then walk around it.', true);
+  photos.forEach(p => URL.revokeObjectURL(p.url)); photos = [];
+  document.querySelector('model-viewer')?.remove(); $('dl').hidden = $('ar').hidden = $('clay').hidden = true;
+  $('empty').hidden = true; startPreview(chosen);
+  for (const f of chosen) { const blob = await new Promise(r => f.cut.toBlob(r, 'image/jpeg', 0.92)); photos.push({ blob, url: URL.createObjectURL(blob) }); }
+  render(); scrollTo({ top: 0, behavior: 'smooth' });
+  if (auto) status('Got all the way round!');
+  build();
+}
+$('scan').onclick = startScan;
+$('finish').onclick = () => finishScan(false);
+$('cancel').onclick = () => stopScan();
+
+// While building: flip through the chosen views like a turntable of what will become 3D.
+const pctx = $('pv').getContext('2d');
+let prevTimer = null;
+function startPreview(views) {
+  clearInterval(prevTimer); $('prev').hidden = false; let i = 0;
+  prevTimer = setInterval(() => drawFit(pctx, 320, views[i++ % views.length]), 260);
+}
+function stopPreview() { clearInterval(prevTimer); $('prev').hidden = true; }
+
+// ---------- 3D AI (Gradio queue on Hugging Face) ----------
+// One session per scan so the Space keeps our state between steps.
 function space(base) {
   const sid = Math.random().toString(36).slice(2, 13);
   return {
     async upload(blob) {
-      const f = new FormData(); f.append('files', blob, blob.type === 'image/png' ? 'photo.png' : 'photo.jpg');
+      const f = new FormData(); f.append('files', blob, blob.type === 'image/png' ? 'view.png' : 'view.jpg');
       const r = await fetch(base + '/upload', { method: 'POST', body: f });
       if (!r.ok) throw Error(`Upload failed (${r.status})`);
       return { path: (await r.json())[0], meta: { _type: 'gradio.FileData' } };
@@ -351,13 +501,13 @@ const fileUrl = v => v?.value?.url ?? v?.url;
 async function trellis(blobs) {
   const g = space(TRELLIS);
   await g.call(4, []);                                   // start_session
-  status('Uploading photos…');
+  status('Uploading views…');
   const files = await Promise.all(blobs.map(b => g.upload(b)));
-  status('Cutting out the object…');
+  status('Preparing the views…');
   let img = null, multi = [];
   if (files.length === 1) [img] = await g.call(8, [files[0]]);           // preprocess_image
   else { await g.call(7, []); [multi] = await g.call(9, [files.map(f => ({ image: f, caption: null }))]); } // multi-image tab, preprocess_images
-  status('Building the 3D model (about a minute)…');
+  status('Building the 3D model in high detail (about a minute)…');
   const gen = (steps, simplify, tex) => g.call(11, [img, multi, null, 0, 7.5, steps, 3, steps, 'stochastic', simplify, tex]); // generate_and_extract_glb
   let out;
   try { out = await gen(20, 0.9, 2048); }
@@ -367,7 +517,7 @@ async function trellis(blobs) {
 
 async function sf3d(blob) {
   const g = space(SF3D);
-  status('Uploading photo…');
+  status('Uploading view…');
   const img = await g.upload(blob);
   let [btn] = await g.call(4, [img, 0.85]);              // requires_bg_remove
   const run = label => g.call(5, [label, img, null, 0.85, 'None', -1, 2048]);
@@ -412,7 +562,7 @@ const build = async () => {
     try { url = await trellis(blobs); }
     catch (e) {
       console.warn('TRELLIS failed:', e);
-      status('The main AI is busy or out of free time, so I\'m using the fast backup with your first photo…');
+      status('The main AI is busy or out of free time, so I\'m using the fast backup with your first view…');
       url = await sf3d(blobs[0]);
     }
     if (!url) throw Error('No model came back');
